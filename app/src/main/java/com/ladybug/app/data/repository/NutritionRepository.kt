@@ -1,0 +1,226 @@
+package com.ladybug.app.data.repository
+
+import com.ladybug.app.data.local.UserPreferencesDataStore
+import com.ladybug.app.data.local.dao.CyclePhaseEventDao
+import com.ladybug.app.data.local.dao.DailyLogDao
+import com.ladybug.app.data.local.dao.MealEntryDao
+import com.ladybug.app.data.local.entity.toDomain
+import com.ladybug.app.data.local.entity.toEntity
+import com.ladybug.app.domain.model.CyclePhase
+import com.ladybug.app.domain.model.CyclePhaseEvent
+import com.ladybug.app.domain.model.DailyLog
+import com.ladybug.app.domain.model.MealEntry
+import com.ladybug.app.domain.model.MetricsPreferences
+import com.ladybug.app.domain.model.PhaseEditScope
+import com.ladybug.app.domain.model.UserProfile
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.time.LocalDate
+import javax.inject.Inject
+import javax.inject.Singleton
+
+interface NutritionRepository {
+    fun observeOnboardingCompleted(): Flow<Boolean>
+    fun observeUserProfile(): Flow<UserProfile>
+    fun observeMetricsPreferences(): Flow<MetricsPreferences>
+    fun observeDailyLog(date: LocalDate): Flow<DailyLog>
+    fun observeMealsForDay(date: LocalDate): Flow<List<MealEntry>>
+    fun observeRecentLogs(limit: Int = 30): Flow<List<DailyLog>>
+    fun observeLogsSince(startDate: LocalDate): Flow<List<DailyLog>>
+    fun observeCyclePhaseEvents(): Flow<List<CyclePhaseEvent>>
+    suspend fun saveDailyLog(log: DailyLog)
+    suspend fun saveMealEntry(meal: MealEntry)
+    suspend fun deleteMealEntry(meal: MealEntry)
+    suspend fun logScaleWeight(date: LocalDate, weightKg: Double)
+    suspend fun updateStartWeight(weightKg: Double)
+    suspend fun updateProteinGramsPerKg(gramsPerKg: Double)
+    suspend fun updateMetricsPreferences(preferences: MetricsPreferences)
+    suspend fun setLutealMaintenanceEnabled(enabled: Boolean)
+    suspend fun setCyclePhase(
+        date: LocalDate,
+        phase: CyclePhase,
+        scope: PhaseEditScope = PhaseEditScope.FROM_THIS_DAY,
+        changedAtMillis: Long = System.currentTimeMillis()
+    )
+    suspend fun clearCyclePhaseChange(date: LocalDate)
+    suspend fun updateUserProfile(profile: UserProfile)
+    suspend fun completeOnboarding(profile: UserProfile)
+}
+
+@Singleton
+class LocalNutritionRepository @Inject constructor(
+    private val dailyLogDao: DailyLogDao,
+    private val mealEntryDao: MealEntryDao,
+    private val cyclePhaseEventDao: CyclePhaseEventDao,
+    private val userPreferences: UserPreferencesDataStore
+) : NutritionRepository {
+
+    override fun observeOnboardingCompleted(): Flow<Boolean> =
+        userPreferences.isOnboardingCompleted
+
+    override fun observeUserProfile(): Flow<UserProfile> = userPreferences.userProfile
+
+    override fun observeMetricsPreferences(): Flow<MetricsPreferences> =
+        userPreferences.metricsPreferences
+
+    override fun observeDailyLog(date: LocalDate): Flow<DailyLog> =
+        dailyLogDao.observeLogByDay(date.toEpochDay()).map { entity ->
+            entity?.toDomain() ?: DailyLog(date = date)
+        }
+
+    override fun observeMealsForDay(date: LocalDate): Flow<List<MealEntry>> =
+        mealEntryDao.observeMealsByDay(date.toEpochDay()).map { list ->
+            list.map { it.toDomain() }
+        }
+
+    override fun observeRecentLogs(limit: Int): Flow<List<DailyLog>> =
+        dailyLogDao.observeRecentLogs(limit).map { list ->
+            list.map { it.toDomain() }
+        }
+
+    override fun observeLogsSince(startDate: LocalDate): Flow<List<DailyLog>> =
+        dailyLogDao.observeLogsSince(startDate.toEpochDay()).map { list ->
+            list.map { it.toDomain() }
+        }
+
+    override fun observeCyclePhaseEvents(): Flow<List<CyclePhaseEvent>> =
+        cyclePhaseEventDao.observeAllEvents().map { list ->
+            list.map { it.toDomain() }
+        }
+
+    override suspend fun saveDailyLog(log: DailyLog) {
+        dailyLogDao.upsertLog(log.toEntity())
+    }
+
+    override suspend fun saveMealEntry(meal: MealEntry) {
+        mealEntryDao.upsertMeal(meal.toEntity())
+        recalculateDailyTotals(meal.date)
+    }
+
+    override suspend fun deleteMealEntry(meal: MealEntry) {
+        mealEntryDao.deleteMealById(meal.id)
+        recalculateDailyTotals(meal.date)
+    }
+
+    override suspend fun logScaleWeight(date: LocalDate, weightKg: Double) {
+        val epochDay = date.toEpochDay()
+        val existingLog = dailyLogDao.getLogByDay(epochDay)?.toDomain() ?: DailyLog(date = date)
+        dailyLogDao.upsertLog(existingLog.copy(scaleWeightKg = weightKg).toEntity())
+
+        val latest = dailyLogDao.getLatestWeightedLog()
+        if (latest == null || latest.epochDay <= epochDay) {
+            userPreferences.updateCurrentWeight(weightKg)
+        }
+    }
+
+    override suspend fun updateStartWeight(weightKg: Double) {
+        userPreferences.updateStartWeight(weightKg)
+    }
+
+    override suspend fun updateProteinGramsPerKg(gramsPerKg: Double) {
+        userPreferences.updateProteinGramsPerKg(gramsPerKg)
+    }
+
+    override suspend fun updateMetricsPreferences(preferences: MetricsPreferences) {
+        userPreferences.updateMetricsPreferences(preferences)
+    }
+
+    override suspend fun setLutealMaintenanceEnabled(enabled: Boolean) {
+        userPreferences.setLutealMaintenanceEnabled(enabled)
+    }
+
+    override suspend fun setCyclePhase(
+        date: LocalDate,
+        phase: CyclePhase,
+        scope: PhaseEditScope,
+        changedAtMillis: Long
+    ) {
+        val existingEvents = cyclePhaseEventDao.getAllEvents().map { it.toDomain() }
+        val nextDay = date.plusDays(1)
+        val hasExplicitNextDayEvent = existingEvents.any { it.date == nextDay }
+        val priorPhaseOnNextDay = existingEvents.lastOrNull { !it.date.isAfter(nextDay) }
+
+        cyclePhaseEventDao.upsertEvent(
+            CyclePhaseEvent(
+                date = date,
+                phase = phase,
+                changedAtMillis = changedAtMillis
+            ).toEntity()
+        )
+
+        if (scope == PhaseEditScope.SINGLE_DAY_ONLY &&
+            !hasExplicitNextDayEvent &&
+            priorPhaseOnNextDay != null &&
+            priorPhaseOnNextDay.phase != phase
+        ) {
+            cyclePhaseEventDao.upsertEvent(
+                CyclePhaseEvent(
+                    date = nextDay,
+                    phase = priorPhaseOnNextDay.phase,
+                    changedAtMillis = priorPhaseOnNextDay.changedAtMillis
+                ).toEntity()
+            )
+        }
+
+        syncDailyLogPhaseForDate(date, phase)
+        syncTodayDailyLogWithTimeline()
+    }
+
+    override suspend fun clearCyclePhaseChange(date: LocalDate) {
+        cyclePhaseEventDao.deleteEventByDay(date.toEpochDay())
+        syncTodayDailyLogWithTimeline()
+    }
+
+    override suspend fun updateUserProfile(profile: UserProfile) {
+        userPreferences.updateProfile(profile)
+    }
+
+    override suspend fun completeOnboarding(profile: UserProfile) {
+        userPreferences.completeOnboarding(profile)
+        val today = LocalDate.now()
+        val existing = dailyLogDao.getLogByDay(today.toEpochDay())?.toDomain() ?: DailyLog(date = today)
+        if (existing.scaleWeightKg == null) {
+            dailyLogDao.upsertLog(existing.copy(scaleWeightKg = profile.weightKg).toEntity())
+        }
+        if (cyclePhaseEventDao.getAllEvents().isEmpty()) {
+            cyclePhaseEventDao.upsertEvent(
+                CyclePhaseEvent(
+                    date = today,
+                    phase = existing.activePhase,
+                    changedAtMillis = System.currentTimeMillis()
+                ).toEntity()
+            )
+        }
+    }
+
+    private suspend fun syncDailyLogPhaseForDate(date: LocalDate, phase: CyclePhase) {
+        val existing = dailyLogDao.getLogByDay(date.toEpochDay())?.toDomain()
+        if (existing != null) {
+            dailyLogDao.upsertLog(existing.copy(activePhase = phase).toEntity())
+        }
+    }
+
+    private suspend fun syncTodayDailyLogWithTimeline() {
+        val today = LocalDate.now()
+        val events = cyclePhaseEventDao.getAllEvents().map { it.toDomain() }
+        val effectiveTodayPhase = events.lastOrNull { !it.date.isAfter(today) }?.phase ?: return
+        val existingToday = dailyLogDao.getLogByDay(today.toEpochDay())?.toDomain()
+            ?: DailyLog(date = today)
+        if (existingToday.activePhase != effectiveTodayPhase) {
+            dailyLogDao.upsertLog(existingToday.copy(activePhase = effectiveTodayPhase).toEntity())
+        }
+    }
+
+    private suspend fun recalculateDailyTotals(date: LocalDate) {
+        val epochDay = date.toEpochDay()
+        val meals = mealEntryDao.getMealsByDay(epochDay).map { it.toDomain() }
+        val existingLog = dailyLogDao.getLogByDay(epochDay)?.toDomain() ?: DailyLog(date = date)
+        val updatedLog = existingLog.copy(
+            caloriesConsumed = meals.sumOf { it.calories },
+            proteinGrams = meals.sumOf { it.proteinGrams },
+            carbsGrams = meals.sumOf { it.carbsGrams },
+            fatGrams = meals.sumOf { it.fatGrams }
+        )
+        dailyLogDao.upsertLog(updatedLog.toEntity())
+    }
+}

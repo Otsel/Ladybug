@@ -1,0 +1,26 @@
+package com.ladybug.app.data.local.entity
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+import com.ladybug.app.domain.model.CyclePhase
+import com.ladybug.app.domain.model.CyclePhaseEvent
+import java.time.LocalDate
+
+@Entity(tableName = "cycle_phase_events")
+data class CyclePhaseEventEntity(
+    @PrimaryKey val epochDay: Long,
+    val phaseName: String,
+    val changedAtMillis: Long
+)
+
+fun CyclePhaseEventEntity.toDomain(): CyclePhaseEvent = CyclePhaseEvent(
+    date = LocalDate.ofEpochDay(epochDay),
+    phase = runCatching { CyclePhase.valueOf(phaseName) }.getOrDefault(CyclePhase.FOLLICULAR),
+    changedAtMillis = changedAtMillis
+)
+
+fun CyclePhaseEvent.toEntity(): CyclePhaseEventEntity = CyclePhaseEventEntity(
+    epochDay = date.toEpochDay(),
+    phaseName = phase.name,
+    changedAtMillis = changedAtMillis
+)
