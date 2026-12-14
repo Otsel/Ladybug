@@ -134,16 +134,9 @@ private fun DashboardContent(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(
-            text = "Ladybug",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary
-        )
-
         // Daily Weigh-In Prompt Tile (shown until user logs a weight today)
         AnimatedVisibility(visible = state.needsTodayWeighIn) {
             DailyWeighInPromptCard(onWeighInClick = onOpenWeighInDialog)

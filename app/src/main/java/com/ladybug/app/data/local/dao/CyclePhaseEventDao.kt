@@ -14,9 +14,18 @@ interface CyclePhaseEventDao {
     @Query("SELECT * FROM cycle_phase_events ORDER BY epochDay ASC")
     suspend fun getAllEvents(): List<CyclePhaseEventEntity>
 
+    @Query("SELECT COUNT(*) FROM cycle_phase_events")
+    fun observeEventCount(): Flow<Int>
+
     @Upsert
     suspend fun upsertEvent(event: CyclePhaseEventEntity)
 
+    @Upsert
+    suspend fun upsertEvents(events: List<CyclePhaseEventEntity>)
+
     @Query("DELETE FROM cycle_phase_events WHERE epochDay = :epochDay")
     suspend fun deleteEventByDay(epochDay: Long)
+
+    @Query("DELETE FROM cycle_phase_events")
+    suspend fun deleteAllEvents()
 }

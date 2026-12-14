@@ -64,6 +64,7 @@ import com.ladybug.app.domain.model.CyclePhaseEvent
 import com.ladybug.app.domain.model.PhaseEditScope
 import com.ladybug.app.domain.usecase.BuildCycleMonthCalendarUseCase
 import com.ladybug.app.ui.theme.LadybugTheme
+import com.ladybug.app.ui.theme.LocalLadybugDarkTheme
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
@@ -108,29 +109,21 @@ private fun CycleContent(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Header row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Cycle",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            if (!state.isViewingCurrentMonth) {
+        if (!state.isViewingCurrentMonth) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
                 Surface(
                     onClick = onJumpToToday,
                     shape = RoundedCornerShape(999.dp),
                     color = MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Text(
-                        text = "Today",
+                        text = "Jump to Today",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary,
@@ -271,8 +264,9 @@ private fun CycleMonthCalendarCard(
                         add(CyclePhase.RECOVERY_MANUAL)
                     }
                 }
+                val darkTheme = LocalLadybugDarkTheme.current
                 legendPhases.forEach { phase ->
-                    val style = phase.visualStyle()
+                    val style = phase.visualStyle(darkTheme)
                     val count = calendar.phaseDayCountsInMonth[phase] ?: 0
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -304,8 +298,9 @@ private fun CycleCalendarDayCellView(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val darkTheme = LocalLadybugDarkTheme.current
     val phase = cell.resolution.phase
-    val style = phase?.visualStyle()
+    val style = phase?.visualStyle(darkTheme)
 
     val connectLeftInRow = cell.connectLeft && colIndex > 0
     val connectRightInRow = cell.connectRight && colIndex < 6
@@ -335,14 +330,14 @@ private fun CycleCalendarDayCellView(
     }
 
     val dayTextColor = when {
-        isSelected -> Color.White
+        isSelected -> style?.onAccent ?: MaterialTheme.colorScheme.onPrimary
         cell.isFuture -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
         !cell.isCurrentMonth -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
         style != null -> style.onBand
         else -> MaterialTheme.colorScheme.onSurface
     }
 
-    val selectedCircleColor = style?.accent ?: MaterialTheme.colorScheme.onSurface
+    val selectedCircleColor = style?.accent ?: MaterialTheme.colorScheme.primary
 
     Box(
         modifier = modifier
@@ -419,10 +414,11 @@ private fun SelectedDayDetailCard(
     onSelectPhase: (CyclePhase) -> Unit,
     onClearChange: () -> Unit
 ) {
+    val darkTheme = LocalLadybugDarkTheme.current
     val dateFormatter = DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.US)
     val shortDateFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.US)
     val phase = resolution?.phase
-    val style = phase?.visualStyle()
+    val style = phase?.visualStyle(darkTheme)
 
     Card(
         shape = RoundedCornerShape(22.dp),
@@ -641,7 +637,7 @@ private fun SelectedDayDetailCard(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         CyclePhase.entries.forEach { option ->
-                            val optionStyle = option.visualStyle()
+                            val optionStyle = option.visualStyle(darkTheme)
                             val isCurrent = phase == option
                             FilterChip(
                                 selected = isCurrent,

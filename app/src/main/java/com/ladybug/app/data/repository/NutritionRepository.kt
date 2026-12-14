@@ -9,11 +9,16 @@ import com.ladybug.app.data.local.entity.toEntity
 import com.ladybug.app.domain.model.CyclePhase
 import com.ladybug.app.domain.model.CyclePhaseEvent
 import com.ladybug.app.domain.model.DailyLog
+import com.ladybug.app.domain.model.LadybugBackup
+import com.ladybug.app.domain.model.LocalDataStats
 import com.ladybug.app.domain.model.MealEntry
 import com.ladybug.app.domain.model.MetricsPreferences
 import com.ladybug.app.domain.model.PhaseEditScope
+import com.ladybug.app.domain.model.ThemeMode
 import com.ladybug.app.domain.model.UserProfile
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import javax.inject.Inject
@@ -21,6 +26,7 @@ import javax.inject.Singleton
 
 interface NutritionRepository {
     fun observeOnboardingCompleted(): Flow<Boolean>
+    fun observeThemeMode(): Flow<ThemeMode>
     fun observeUserProfile(): Flow<UserProfile>
     fun observeMetricsPreferences(): Flow<MetricsPreferences>
     fun observeDailyLog(date: LocalDate): Flow<DailyLog>
@@ -28,6 +34,7 @@ interface NutritionRepository {
     fun observeRecentLogs(limit: Int = 30): Flow<List<DailyLog>>
     fun observeLogsSince(startDate: LocalDate): Flow<List<DailyLog>>
     fun observeCyclePhaseEvents(): Flow<List<CyclePhaseEvent>>
+    fun observeLocalDataStats(): Flow<LocalDataStats>
     suspend fun saveDailyLog(log: DailyLog)
     suspend fun saveMealEntry(meal: MealEntry)
     suspend fun deleteMealEntry(meal: MealEntry)
@@ -36,6 +43,7 @@ interface NutritionRepository {
     suspend fun updateProteinGramsPerKg(gramsPerKg: Double)
     suspend fun updateMetricsPreferences(preferences: MetricsPreferences)
     suspend fun setLutealMaintenanceEnabled(enabled: Boolean)
+    suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setCyclePhase(
         date: LocalDate,
         phase: CyclePhase,
@@ -45,6 +53,9 @@ interface NutritionRepository {
     suspend fun clearCyclePhaseChange(date: LocalDate)
     suspend fun updateUserProfile(profile: UserProfile)
     suspend fun completeOnboarding(profile: UserProfile)
+    suspend fun exportBackup(): LadybugBackup
+    suspend fun importBackup(backup: LadybugBackup)
+    suspend fun resetAllUserData()
 }
 
 @Singleton
@@ -57,6 +68,9 @@ class LocalNutritionRepository @Inject constructor(
 
     override fun observeOnboardingCompleted(): Flow<Boolean> =
         userPreferences.isOnboardingCompleted
+
+    override fun observeThemeMode(): Flow<ThemeMode> =
+        userPreferences.themeMode
 
     override fun observeUserProfile(): Flow<UserProfile> = userPreferences.userProfile
 
@@ -87,6 +101,18 @@ class LocalNutritionRepository @Inject constructor(
         cyclePhaseEventDao.observeAllEvents().map { list ->
             list.map { it.toDomain() }
         }
+
+    override fun observeLocalDataStats(): Flow<LocalDataStats> = combine(
+        dailyLogDao.observeLogCount(),
+        mealEntryDao.observeMealCount(),
+        cyclePhaseEventDao.observeEventCount()
+    ) { logs, meals, events ->
+        LocalDataStats(
+            dailyLogCount = logs,
+            mealCount = meals,
+            cycleEventCount = events
+        )
+    }
 
     override suspend fun saveDailyLog(log: DailyLog) {
         dailyLogDao.upsertLog(log.toEntity())
@@ -127,6 +153,10 @@ class LocalNutritionRepository @Inject constructor(
 
     override suspend fun setLutealMaintenanceEnabled(enabled: Boolean) {
         userPreferences.setLutealMaintenanceEnabled(enabled)
+    }
+
+    override suspend fun setThemeMode(mode: ThemeMode) {
+        userPreferences.setThemeMode(mode)
     }
 
     override suspend fun setCyclePhase(
@@ -191,6 +221,50 @@ class LocalNutritionRepository @Inject constructor(
                 ).toEntity()
             )
         }
+    }
+
+    override suspend fun exportBackup(): LadybugBackup {
+        return LadybugBackup(
+            schemaVersion = LadybugBackup.CURRENT_SCHEMA_VERSION,
+            exportedAtMillis = System.currentTimeMillis(),
+            onboardingCompleted = userPreferences.isOnboardingCompleted.first(),
+            themeMode = userPreferences.themeMode.first(),
+            userProfile = userPreferences.userProfile.first(),
+            metricsPreferences = userPreferences.metricsPreferences.first(),
+            dailyLogs = dailyLogDao.getAllLogs().map { it.toDomain() },
+            mealEntries = mealEntryDao.getAllMeals().map { it.toDomain() },
+            cyclePhaseEvents = cyclePhaseEventDao.getAllEvents().map { it.toDomain() }
+        )
+    }
+
+    override suspend fun importBackup(backup: LadybugBackup) {
+        mealEntryDao.deleteAllMeals()
+        dailyLogDao.deleteAllLogs()
+        cyclePhaseEventDao.deleteAllEvents()
+
+        if (backup.dailyLogs.isNotEmpty()) {
+            dailyLogDao.upsertLogs(backup.dailyLogs.map { it.toEntity() })
+        }
+        if (backup.mealEntries.isNotEmpty()) {
+            mealEntryDao.upsertMeals(backup.mealEntries.map { it.toEntity() })
+        }
+        if (backup.cyclePhaseEvents.isNotEmpty()) {
+            cyclePhaseEventDao.upsertEvents(backup.cyclePhaseEvents.map { it.toEntity() })
+        }
+
+        userPreferences.restoreFromBackup(
+            profile = backup.userProfile,
+            metricsPreferences = backup.metricsPreferences,
+            onboardingCompleted = backup.onboardingCompleted,
+            themeMode = backup.themeMode
+        )
+    }
+
+    override suspend fun resetAllUserData() {
+        mealEntryDao.deleteAllMeals()
+        dailyLogDao.deleteAllLogs()
+        cyclePhaseEventDao.deleteAllEvents()
+        userPreferences.clearAll()
     }
 
     private suspend fun syncDailyLogPhaseForDate(date: LocalDate, phase: CyclePhase) {

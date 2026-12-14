@@ -20,9 +20,21 @@ interface DailyLogDao {
     @Query("SELECT * FROM daily_logs WHERE epochDay >= :minEpochDay ORDER BY epochDay ASC")
     fun observeLogsSince(minEpochDay: Long): Flow<List<DailyLogEntity>>
 
+    @Query("SELECT * FROM daily_logs ORDER BY epochDay ASC")
+    suspend fun getAllLogs(): List<DailyLogEntity>
+
+    @Query("SELECT COUNT(*) FROM daily_logs")
+    fun observeLogCount(): Flow<Int>
+
     @Query("SELECT * FROM daily_logs WHERE scaleWeightKg IS NOT NULL ORDER BY epochDay DESC LIMIT 1")
     suspend fun getLatestWeightedLog(): DailyLogEntity?
 
     @Upsert
     suspend fun upsertLog(log: DailyLogEntity)
+
+    @Upsert
+    suspend fun upsertLogs(logs: List<DailyLogEntity>)
+
+    @Query("DELETE FROM daily_logs")
+    suspend fun deleteAllLogs()
 }

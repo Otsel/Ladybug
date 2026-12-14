@@ -6,8 +6,11 @@ import com.ladybug.app.domain.model.CycleMonthCalendar
 import com.ladybug.app.domain.model.CyclePhase
 import com.ladybug.app.domain.model.PhaseEditScope
 import com.ladybug.app.ui.theme.HoneyAmber
+import com.ladybug.app.ui.theme.HoneyAmberDark
 import com.ladybug.app.ui.theme.LadybugCrimson
+import com.ladybug.app.ui.theme.LadybugCrimsonDark
 import com.ladybug.app.ui.theme.LeafSage
+import com.ladybug.app.ui.theme.LeafSageDark
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -17,36 +20,77 @@ import java.util.Locale
 
 data class CyclePhaseStyle(
     val accent: Color,
+    val onAccent: Color,
     val bandBackground: Color,
     val onBand: Color
 )
 
-fun CyclePhase.visualStyle(): CyclePhaseStyle = when (this) {
-    CyclePhase.MENSTRUAL -> CyclePhaseStyle(
-        accent = LadybugCrimson,
-        bandBackground = Color(0xFFF6D9D9),
-        onBand = Color(0xFF6B2323)
-    )
-    CyclePhase.FOLLICULAR -> CyclePhaseStyle(
-        accent = LeafSage,
-        bandBackground = Color(0xFFD9EBE0),
-        onBand = Color(0xFF264231)
-    )
-    CyclePhase.OVULATORY -> CyclePhaseStyle(
-        accent = HoneyAmber,
-        bandBackground = Color(0xFFF6E4CA),
-        onBand = Color(0xFF5D3D15)
-    )
-    CyclePhase.LUTEAL -> CyclePhaseStyle(
-        accent = Color(0xFF7D5678),
-        bandBackground = Color(0xFFEBDCE9),
-        onBand = Color(0xFF492C45)
-    )
-    CyclePhase.RECOVERY_MANUAL -> CyclePhaseStyle(
-        accent = Color(0xFF4B6E7D),
-        bandBackground = Color(0xFFDCE8EE),
-        onBand = Color(0xFF26414D)
-    )
+fun CyclePhase.visualStyle(darkTheme: Boolean = false): CyclePhaseStyle = if (darkTheme) {
+    when (this) {
+        CyclePhase.MENSTRUAL -> CyclePhaseStyle(
+            accent = LadybugCrimsonDark,
+            onAccent = Color(0xFF3E1010),
+            bandBackground = Color(0xFF4C2323),
+            onBand = Color(0xFFFCDDDD)
+        )
+        CyclePhase.FOLLICULAR -> CyclePhaseStyle(
+            accent = LeafSageDark,
+            onAccent = Color(0xFF162E1F),
+            bandBackground = Color(0xFF243B2C),
+            onBand = Color(0xFFD6ECDD)
+        )
+        CyclePhase.OVULATORY -> CyclePhaseStyle(
+            accent = HoneyAmberDark,
+            onAccent = Color(0xFF33200B),
+            bandBackground = Color(0xFF42301C),
+            onBand = Color(0xFFF8E5CC)
+        )
+        CyclePhase.LUTEAL -> CyclePhaseStyle(
+            accent = Color(0xFFC99DC4),
+            onAccent = Color(0xFF361B33),
+            bandBackground = Color(0xFF3E293C),
+            onBand = Color(0xFFF1DFEE)
+        )
+        CyclePhase.RECOVERY_MANUAL -> CyclePhaseStyle(
+            accent = Color(0xFF8BB4C6),
+            onAccent = Color(0xFF162C36),
+            bandBackground = Color(0xFF233740),
+            onBand = Color(0xFFD8EAF2)
+        )
+    }
+} else {
+    when (this) {
+        CyclePhase.MENSTRUAL -> CyclePhaseStyle(
+            accent = LadybugCrimson,
+            onAccent = Color.White,
+            bandBackground = Color(0xFFF6D9D9),
+            onBand = Color(0xFF6B2323)
+        )
+        CyclePhase.FOLLICULAR -> CyclePhaseStyle(
+            accent = LeafSage,
+            onAccent = Color.White,
+            bandBackground = Color(0xFFD9EBE0),
+            onBand = Color(0xFF264231)
+        )
+        CyclePhase.OVULATORY -> CyclePhaseStyle(
+            accent = HoneyAmber,
+            onAccent = Color.White,
+            bandBackground = Color(0xFFF6E4CA),
+            onBand = Color(0xFF5D3D15)
+        )
+        CyclePhase.LUTEAL -> CyclePhaseStyle(
+            accent = Color(0xFF7D5678),
+            onAccent = Color.White,
+            bandBackground = Color(0xFFEBDCE9),
+            onBand = Color(0xFF492C45)
+        )
+        CyclePhase.RECOVERY_MANUAL -> CyclePhaseStyle(
+            accent = Color(0xFF4B6E7D),
+            onAccent = Color.White,
+            bandBackground = Color(0xFFDCE8EE),
+            onBand = Color(0xFF26414D)
+        )
+    }
 }
 
 data class CycleUiState(

@@ -12,6 +12,7 @@ import com.ladybug.app.domain.model.MetricWidgetType
 import com.ladybug.app.domain.model.MetricsPreferences
 import com.ladybug.app.domain.model.PhaseAdjustmentPreferences
 import com.ladybug.app.domain.model.PrimaryGoal
+import com.ladybug.app.domain.model.ThemeMode
 import com.ladybug.app.domain.model.TrackingMode
 import com.ladybug.app.domain.model.UserProfile
 import com.ladybug.app.domain.model.WeightChartRange
@@ -40,6 +41,7 @@ class UserPreferencesDataStore @Inject constructor(
         val ENABLE_LUTEAL_MAINTENANCE = booleanPreferencesKey("enable_luteal_maintenance")
         val PROTEIN_GRAMS_PER_KG = doublePreferencesKey("protein_grams_per_kg")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
         val USE_IMPERIAL_WEIGHT = booleanPreferencesKey("use_imperial_weight")
         val WEIGHT_CHART_RANGE = stringPreferencesKey("weight_chart_range")
         val METRICS_WIDGET_ORDER = stringPreferencesKey("metrics_widget_order")
@@ -48,6 +50,12 @@ class UserPreferencesDataStore @Inject constructor(
 
     val isOnboardingCompleted: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[Keys.ONBOARDING_COMPLETED] ?: false
+    }
+
+    val themeMode: Flow<ThemeMode> = context.dataStore.data.map { prefs ->
+        prefs[Keys.THEME_MODE]
+            ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
+            ?: ThemeMode.SYSTEM
     }
 
     val userProfile: Flow<UserProfile> = context.dataStore.data.map { prefs ->
@@ -103,6 +111,12 @@ class UserPreferencesDataStore @Inject constructor(
     suspend fun setLutealMaintenanceEnabled(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[Keys.ENABLE_LUTEAL_MAINTENANCE] = enabled
+        }
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.THEME_MODE] = mode.name
         }
     }
 
@@ -174,6 +188,43 @@ class UserPreferencesDataStore @Inject constructor(
             prefs[Keys.ENABLE_LUTEAL_MAINTENANCE] = profile.phasePreferences.enableLutealMaintenance
             prefs[Keys.PROTEIN_GRAMS_PER_KG] = profile.phasePreferences.proteinGramsPerKg
             prefs[Keys.ONBOARDING_COMPLETED] = true
+        }
+    }
+
+    suspend fun restoreFromBackup(
+        profile: UserProfile,
+        metricsPreferences: MetricsPreferences,
+        onboardingCompleted: Boolean,
+        themeMode: ThemeMode
+    ) {
+        context.dataStore.edit { prefs ->
+            prefs.clear()
+            prefs[Keys.AGE] = profile.ageYears
+            prefs[Keys.HEIGHT_CM] = profile.heightCm
+            prefs[Keys.WEIGHT_KG] = profile.weightKg
+            if (profile.startWeightKg != null) {
+                prefs[Keys.START_WEIGHT_KG] = profile.startWeightKg
+            }
+            prefs[Keys.ACTIVITY_LEVEL] = profile.activityLevel.name
+            prefs[Keys.PRIMARY_GOAL] = profile.primaryGoal.name
+            if (profile.weightGoal != null) {
+                prefs[Keys.WEIGHT_GOAL] = profile.weightGoal.name
+            }
+            prefs[Keys.TRACKING_MODE] = profile.trackingMode.name
+            prefs[Keys.ENABLE_LUTEAL_MAINTENANCE] = profile.phasePreferences.enableLutealMaintenance
+            prefs[Keys.PROTEIN_GRAMS_PER_KG] = profile.phasePreferences.proteinGramsPerKg
+            prefs[Keys.ONBOARDING_COMPLETED] = onboardingCompleted
+            prefs[Keys.THEME_MODE] = themeMode.name
+            prefs[Keys.USE_IMPERIAL_WEIGHT] = metricsPreferences.useImperialWeight
+            prefs[Keys.WEIGHT_CHART_RANGE] = metricsPreferences.weightChartRange.name
+            prefs[Keys.METRICS_WIDGET_ORDER] = metricsPreferences.widgetOrder.joinToString(",") { it.name }
+            prefs[Keys.HIDDEN_METRICS_WIDGETS] = metricsPreferences.hiddenWidgets.joinToString(",") { it.name }
+        }
+    }
+
+    suspend fun clearAll() {
+        context.dataStore.edit { prefs ->
+            prefs.clear()
         }
     }
 }

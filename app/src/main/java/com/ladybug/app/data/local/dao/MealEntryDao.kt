@@ -14,9 +14,21 @@ interface MealEntryDao {
     @Query("SELECT * FROM meal_entries WHERE epochDay = :epochDay ORDER BY createdAtMillis DESC, id DESC")
     suspend fun getMealsByDay(epochDay: Long): List<MealEntryEntity>
 
+    @Query("SELECT * FROM meal_entries ORDER BY epochDay ASC, createdAtMillis ASC")
+    suspend fun getAllMeals(): List<MealEntryEntity>
+
+    @Query("SELECT COUNT(*) FROM meal_entries")
+    fun observeMealCount(): Flow<Int>
+
     @Upsert
     suspend fun upsertMeal(meal: MealEntryEntity)
 
+    @Upsert
+    suspend fun upsertMeals(meals: List<MealEntryEntity>)
+
     @Query("DELETE FROM meal_entries WHERE id = :id")
     suspend fun deleteMealById(id: Long)
+
+    @Query("DELETE FROM meal_entries")
+    suspend fun deleteAllMeals()
 }
