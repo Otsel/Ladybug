@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
@@ -51,6 +52,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,7 +73,9 @@ import com.ladybug.app.domain.model.CyclePhase
 import com.ladybug.app.domain.model.DailyLog
 import com.ladybug.app.domain.model.MacroTargets
 import com.ladybug.app.domain.model.MealEntry
+import com.ladybug.app.ui.cycle.visualStyle
 import com.ladybug.app.ui.theme.LadybugTheme
+import com.ladybug.app.ui.theme.LocalLadybugDarkTheme
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.util.Locale
@@ -129,6 +135,8 @@ private fun DashboardContent(
 ) {
     val targets = state.macroTargets
     val numberFormatter = NumberFormat.getIntegerInstance(Locale.US)
+    val darkTheme = LocalLadybugDarkTheme.current
+    var showPhaseGuide by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -179,6 +187,27 @@ private fun DashboardContent(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
+                val phaseStyle = state.selectedPhase.visualStyle(darkTheme)
+                TextButton(
+                    onClick = { showPhaseGuide = true },
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                    modifier = Modifier.height(34.dp)
+                ) {
+                    Text(
+                        text = "Learn More",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = phaseStyle.accent
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                        contentDescription = null,
+                        tint = phaseStyle.accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
 
@@ -298,6 +327,14 @@ private fun DashboardContent(
                 onCancel = onDismissMealEditor
             )
         }
+    }
+
+    // Cycle Phase Learn More Guide Sheet
+    if (showPhaseGuide) {
+        CyclePhaseGuideSheet(
+            initialPhase = state.selectedPhase,
+            onDismiss = { showPhaseGuide = false }
+        )
     }
 
     // Daily Weigh-In Dialog
