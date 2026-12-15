@@ -1,0 +1,7 @@
+Initial release (v0.1.0):
+- Guided onboarding for body metrics, activity level, goal, and calorie/macro budget
+- Today screen with weigh-in prompt, cycle phase guide, Luteal Maintenance, and meal calculator
+- Customizable Metrics widgets for 7-day calories, weight trend, and protein goals
+- Monthly connected Cycle calendar with manual editing
+- Optional Health Connect sync (weight, meals, cycle/BBT)
+- Light/Dark/Auto themes and JSON backup export/import

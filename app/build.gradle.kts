@@ -42,6 +42,13 @@ android {
     buildFeatures {
         compose = true
     }
+
+    dependenciesInfo {
+        // Disables Google Play's encrypted dependency metadata block so release
+        // APKs comply with F-Droid's FOSS and reproducible build requirements.
+        includeInApk = false
+        includeInBundle = false
+    }
 }
 
 dependencies {

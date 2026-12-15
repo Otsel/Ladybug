@@ -1,0 +1,12 @@
+Ladybug is a local-first, privacy-respecting Android app designed for women tracking body-metric goals and daily nutritional macros with cycle- and hormone-aware adaptive adjustments.
+
+All nutrition, weight, and cycle data is stored on-device with no account required, no cloud lock-in, and no tracking SDKs.
+
+Features:
+- Guided Onboarding: Set your body metrics, activity level, and weekly weight goal (lose, maintain, or gain) to calculate a tailored daily calorie and macro budget.
+- Cycle-Aware Adaptive Macros: Opt in to Luteal Maintenance mode to shift temporarily from a calorie deficit to maintenance during the luteal phase while protecting protein and hormone-essential fat floors.
+- Today Dashboard: Daily weigh-in prompt, current cycle phase selector with an in-depth "Learn More" phase guide (mood, energy, fitness drive, nutrition, and mindset tips), Quick Log Meal macro-to-calorie calculator, and an editable catalog of today's meals.
+- Metrics Widgets: Customizable cards for 7-day average calories, weekly-average weight trend with total change callout, and 7-day protein goal streaks with adjustable targets.
+- Cycle Calendar: Monthly navigable calendar with connected phase color bands, transition timestamps, carry-forward timeline tracking, and manual back-in-time editing.
+- Optional Health Connect Sync: Read weigh-ins, nutrition entries, menstruation, ovulation tests, and basal body temperature from Android Health Connect to automatically log weights and keep cycle phases up to date.
+- Themes & Data Portability: Light, Dark, and System Auto themes, full JSON backup export/import, and one-tap local data reset.
