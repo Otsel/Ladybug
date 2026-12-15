@@ -3,10 +3,17 @@ package com.ladybug.app.domain.model
 import java.time.LocalDate
 import java.time.YearMonth
 
+enum class CycleEventSource {
+    DEFAULT,
+    MANUAL,
+    HEALTH_CONNECT
+}
+
 data class CyclePhaseEvent(
     val date: LocalDate,
     val phase: CyclePhase,
-    val changedAtMillis: Long
+    val changedAtMillis: Long,
+    val source: CycleEventSource = CycleEventSource.MANUAL
 )
 
 enum class PhaseEditScope(val label: String) {

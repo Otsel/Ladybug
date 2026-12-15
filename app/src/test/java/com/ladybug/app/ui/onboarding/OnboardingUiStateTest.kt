@@ -1,5 +1,6 @@
 package com.ladybug.app.ui.onboarding
 
+import com.ladybug.app.domain.model.ActivityLevel
 import com.ladybug.app.domain.model.PrimaryGoal
 import com.ladybug.app.domain.model.WeightGoal
 import org.junit.Assert.assertEquals
@@ -19,6 +20,7 @@ class OnboardingUiStateTest {
             heightFeetInput = "5",
             heightInchesInput = "5",
             weightInput = "140",
+            selectedActivityLevel = ActivityLevel.LIGHTLY_ACTIVE,
             selectedGoal = WeightGoal.LOSE_HALF_LB
         )
 
@@ -28,6 +30,7 @@ class OnboardingUiStateTest {
         assertEquals(30, profile!!.ageYears)
         assertEquals(165.1, profile.heightCm, 0.05)
         assertEquals(63.50, profile.weightKg, 0.05)
+        assertEquals(ActivityLevel.LIGHTLY_ACTIVE, profile.activityLevel)
         assertEquals(WeightGoal.LOSE_HALF_LB, profile.weightGoal)
         assertEquals(PrimaryGoal.FAT_LOSS, profile.primaryGoal)
     }
@@ -39,6 +42,7 @@ class OnboardingUiStateTest {
             ageInput = "28",
             heightCmInput = "170",
             weightInput = "62.5",
+            selectedActivityLevel = ActivityLevel.VERY_ACTIVE,
             selectedGoal = WeightGoal.GAIN_1_LB
         )
 
@@ -48,6 +52,7 @@ class OnboardingUiStateTest {
         assertEquals(28, profile!!.ageYears)
         assertEquals(170.0, profile.heightCm, 0.01)
         assertEquals(62.5, profile.weightKg, 0.01)
+        assertEquals(ActivityLevel.VERY_ACTIVE, profile.activityLevel)
         assertEquals(WeightGoal.GAIN_1_LB, profile.weightGoal)
         assertEquals(PrimaryGoal.MUSCLE_GAIN, profile.primaryGoal)
     }

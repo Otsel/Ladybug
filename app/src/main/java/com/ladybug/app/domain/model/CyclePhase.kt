@@ -74,9 +74,29 @@ enum class WeightGoal(
     )
 }
 
-enum class ActivityLevel(val multiplier: Double, val label: String) {
-    SEDENTARY(1.2, "Sedentary"),
-    LIGHTLY_ACTIVE(1.375, "Lightly Active"),
-    MODERATELY_ACTIVE(1.55, "Moderately Active"),
-    VERY_ACTIVE(1.725, "Very Active")
+enum class ActivityLevel(
+    val multiplier: Double,
+    val label: String,
+    val description: String
+) {
+    SEDENTARY(
+        multiplier = 1.2,
+        label = "Sedentary",
+        description = "Mostly seated or desk work with little structured exercise"
+    ),
+    LIGHTLY_ACTIVE(
+        multiplier = 1.375,
+        label = "Lightly Active",
+        description = "Light daily movement or 1–3 light workouts per week"
+    ),
+    MODERATELY_ACTIVE(
+        multiplier = 1.55,
+        label = "Moderately Active",
+        description = "Regular movement or 3–5 moderate workouts per week"
+    ),
+    VERY_ACTIVE(
+        multiplier = 1.725,
+        label = "Very Active",
+        description = "Daily intense training or a physically demanding job"
+    )
 }

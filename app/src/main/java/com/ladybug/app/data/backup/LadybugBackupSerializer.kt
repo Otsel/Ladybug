@@ -1,6 +1,7 @@
 package com.ladybug.app.data.backup
 
 import com.ladybug.app.domain.model.ActivityLevel
+import com.ladybug.app.domain.model.CycleEventSource
 import com.ladybug.app.domain.model.CyclePhase
 import com.ladybug.app.domain.model.CyclePhaseEvent
 import com.ladybug.app.domain.model.DailyLog
@@ -198,7 +199,8 @@ class LadybugBackupSerializer @Inject constructor() {
         "proteinGrams" to meal.proteinGrams,
         "carbsGrams" to meal.carbsGrams,
         "fatGrams" to meal.fatGrams,
-        "createdAtMillis" to meal.createdAtMillis
+        "createdAtMillis" to meal.createdAtMillis,
+        "externalId" to meal.externalId
     )
 
     private fun decodeMealEntry(map: Map<*, *>): MealEntry = MealEntry(
@@ -208,13 +210,15 @@ class LadybugBackupSerializer @Inject constructor() {
         proteinGrams = map.optionalInt("proteinGrams") ?: 0,
         carbsGrams = map.optionalInt("carbsGrams") ?: 0,
         fatGrams = map.optionalInt("fatGrams") ?: 0,
-        createdAtMillis = map.optionalLong("createdAtMillis") ?: System.currentTimeMillis()
+        createdAtMillis = map.optionalLong("createdAtMillis") ?: System.currentTimeMillis(),
+        externalId = map["externalId"] as? String
     )
 
     private fun encodeCyclePhaseEvent(event: CyclePhaseEvent): Map<String, Any?> = linkedMapOf(
         "epochDay" to event.date.toEpochDay(),
         "phase" to event.phase.name,
-        "changedAtMillis" to event.changedAtMillis
+        "changedAtMillis" to event.changedAtMillis,
+        "source" to event.source.name
     )
 
     private fun decodeCyclePhaseEvent(map: Map<*, *>): CyclePhaseEvent = CyclePhaseEvent(
@@ -222,7 +226,10 @@ class LadybugBackupSerializer @Inject constructor() {
         phase = (map["phase"] as? String)
             ?.let { runCatching { CyclePhase.valueOf(it) }.getOrNull() }
             ?: CyclePhase.FOLLICULAR,
-        changedAtMillis = map.optionalLong("changedAtMillis") ?: System.currentTimeMillis()
+        changedAtMillis = map.optionalLong("changedAtMillis") ?: System.currentTimeMillis(),
+        source = (map["source"] as? String)
+            ?.let { runCatching { CycleEventSource.valueOf(it) }.getOrNull() }
+            ?: CycleEventSource.MANUAL
     )
 
     private fun Map<*, *>.requireInt(key: String): Int =

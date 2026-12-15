@@ -9,7 +9,8 @@ data class MealEntry(
     val proteinGrams: Int,
     val carbsGrams: Int,
     val fatGrams: Int,
-    val createdAtMillis: Long = System.currentTimeMillis()
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val externalId: String? = null
 ) {
     val calories: Int
         get() = calculateCaloriesFromMacros(

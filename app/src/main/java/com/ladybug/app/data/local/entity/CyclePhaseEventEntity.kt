@@ -2,6 +2,7 @@ package com.ladybug.app.data.local.entity
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.ladybug.app.domain.model.CycleEventSource
 import com.ladybug.app.domain.model.CyclePhase
 import com.ladybug.app.domain.model.CyclePhaseEvent
 import java.time.LocalDate
@@ -10,17 +11,20 @@ import java.time.LocalDate
 data class CyclePhaseEventEntity(
     @PrimaryKey val epochDay: Long,
     val phaseName: String,
-    val changedAtMillis: Long
+    val changedAtMillis: Long,
+    val source: String = CycleEventSource.MANUAL.name
 )
 
 fun CyclePhaseEventEntity.toDomain(): CyclePhaseEvent = CyclePhaseEvent(
     date = LocalDate.ofEpochDay(epochDay),
     phase = runCatching { CyclePhase.valueOf(phaseName) }.getOrDefault(CyclePhase.FOLLICULAR),
-    changedAtMillis = changedAtMillis
+    changedAtMillis = changedAtMillis,
+    source = runCatching { CycleEventSource.valueOf(source) }.getOrDefault(CycleEventSource.MANUAL)
 )
 
 fun CyclePhaseEvent.toEntity(): CyclePhaseEventEntity = CyclePhaseEventEntity(
     epochDay = date.toEpochDay(),
     phaseName = phase.name,
-    changedAtMillis = changedAtMillis
+    changedAtMillis = changedAtMillis,
+    source = source.name
 )

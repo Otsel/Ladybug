@@ -2,6 +2,7 @@ package com.ladybug.app.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ladybug.app.data.healthconnect.HealthConnectManager
 import com.ladybug.app.data.repository.NutritionRepository
 import com.ladybug.app.domain.model.ThemeMode
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -9,6 +10,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 sealed interface AppEntryState {
@@ -19,7 +21,8 @@ sealed interface AppEntryState {
 
 @HiltViewModel
 class MainViewModel @Inject constructor(
-    repository: NutritionRepository
+    repository: NutritionRepository,
+    private val healthConnectManager: HealthConnectManager
 ) : ViewModel() {
 
     val entryState: StateFlow<AppEntryState> = repository.observeOnboardingCompleted()
@@ -38,4 +41,10 @@ class MainViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = ThemeMode.SYSTEM
         )
+
+    fun onAppForegrounded() {
+        viewModelScope.launch {
+            healthConnectManager.syncIfConnected()
+        }
+    }
 }

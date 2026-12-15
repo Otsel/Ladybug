@@ -1,5 +1,6 @@
 package com.ladybug.app.ui.onboarding
 
+import com.ladybug.app.domain.model.ActivityLevel
 import com.ladybug.app.domain.model.MacroTargets
 import com.ladybug.app.domain.model.UserProfile
 import com.ladybug.app.domain.model.WeightGoal
@@ -8,6 +9,7 @@ enum class OnboardingStep {
     WELCOME,
     ABOUT,
     METRICS,
+    ACTIVITY,
     GOALS,
     SUMMARY
 }
@@ -26,6 +28,7 @@ data class OnboardingUiState(
     val heightCmInput: String = "",
     val weightInput: String = "",
     val showMetricsValidationErrors: Boolean = false,
+    val selectedActivityLevel: ActivityLevel = ActivityLevel.MODERATELY_ACTIVE,
     val selectedGoal: WeightGoal = WeightGoal.MAINTAIN,
     val calculatedTargets: MacroTargets? = null,
     val isSaving: Boolean = false
@@ -108,6 +111,7 @@ data class OnboardingUiState(
             ageYears = age,
             heightCm = heightCm,
             weightKg = weightKg,
+            activityLevel = selectedActivityLevel,
             primaryGoal = selectedGoal.primaryGoal,
             weightGoal = selectedGoal
         )

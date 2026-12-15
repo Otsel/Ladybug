@@ -1,6 +1,7 @@
 package com.ladybug.app.ui.settings
 
 import android.net.Uri
+import com.ladybug.app.data.healthconnect.HealthConnectStatus
 import com.ladybug.app.domain.model.LadybugBackup
 import com.ladybug.app.domain.model.LocalDataStats
 import com.ladybug.app.domain.model.ThemeMode
@@ -13,6 +14,8 @@ data class SettingsFeedback(
 data class SettingsUiState(
     val dataStats: LocalDataStats = LocalDataStats(),
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val healthConnectStatus: HealthConnectStatus = HealthConnectStatus(),
+    val lastHealthConnectSyncMillis: Long? = null,
     val useImperialWeight: Boolean = true,
     val enableLutealMaintenance: Boolean = true,
     val isBusy: Boolean = false,

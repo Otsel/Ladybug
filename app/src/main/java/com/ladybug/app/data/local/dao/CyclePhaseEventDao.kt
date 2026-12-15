@@ -26,6 +26,9 @@ interface CyclePhaseEventDao {
     @Query("DELETE FROM cycle_phase_events WHERE epochDay = :epochDay")
     suspend fun deleteEventByDay(epochDay: Long)
 
+    @Query("DELETE FROM cycle_phase_events WHERE source != 'MANUAL' AND epochDay >= :minEpochDay")
+    suspend fun deleteNonManualEventsFrom(minEpochDay: Long)
+
     @Query("DELETE FROM cycle_phase_events")
     suspend fun deleteAllEvents()
 }

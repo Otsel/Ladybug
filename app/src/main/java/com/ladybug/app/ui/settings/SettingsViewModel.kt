@@ -6,6 +6,8 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ladybug.app.data.backup.LadybugBackupSerializer
+import com.ladybug.app.data.healthconnect.HealthConnectManager
+import com.ladybug.app.data.healthconnect.HealthConnectStatus
 import com.ladybug.app.data.repository.NutritionRepository
 import com.ladybug.app.domain.model.LadybugBackup
 import com.ladybug.app.domain.model.ThemeMode
@@ -30,6 +32,7 @@ import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 
 private data class SettingsInteractionState(
+    val healthConnectStatus: HealthConnectStatus = HealthConnectStatus(),
     val isBusy: Boolean = false,
     val feedback: SettingsFeedback? = null,
     val pendingImportBackup: LadybugBackup? = null,
@@ -40,25 +43,38 @@ private data class SettingsInteractionState(
 class SettingsViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context,
     private val repository: NutritionRepository,
-    private val backupSerializer: LadybugBackupSerializer
+    private val backupSerializer: LadybugBackupSerializer,
+    private val healthConnectManager: HealthConnectManager
 ) : ViewModel() {
 
     private val interaction = MutableStateFlow(SettingsInteractionState())
     private val _effects = MutableSharedFlow<SettingsEffect>()
     val effects: SharedFlow<SettingsEffect> = _effects.asSharedFlow()
 
+    init {
+        refreshHealthConnectStatus()
+    }
+
     val uiState: StateFlow<SettingsUiState> = combine(
-        repository.observeLocalDataStats(),
-        repository.observeThemeMode(),
-        repository.observeMetricsPreferences(),
-        repository.observeUserProfile(),
+        combine(
+            repository.observeLocalDataStats(),
+            repository.observeThemeMode(),
+            repository.observeMetricsPreferences(),
+            repository.observeUserProfile(),
+            repository.observeLastHealthConnectSyncMillis()
+        ) { stats, themeMode, metricsPrefs, profile, lastHcSync ->
+            SettingsUiState(
+                dataStats = stats,
+                themeMode = themeMode,
+                lastHealthConnectSyncMillis = lastHcSync,
+                useImperialWeight = metricsPrefs.useImperialWeight,
+                enableLutealMaintenance = profile.phasePreferences.enableLutealMaintenance
+            )
+        },
         interaction
-    ) { stats, themeMode, metricsPrefs, profile, local ->
-        SettingsUiState(
-            dataStats = stats,
-            themeMode = themeMode,
-            useImperialWeight = metricsPrefs.useImperialWeight,
-            enableLutealMaintenance = profile.phasePreferences.enableLutealMaintenance,
+    ) { base, local ->
+        base.copy(
+            healthConnectStatus = local.healthConnectStatus,
             isBusy = local.isBusy,
             feedback = local.feedback,
             pendingImportBackup = local.pendingImportBackup,
@@ -69,6 +85,64 @@ class SettingsViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = SettingsUiState()
     )
+
+    fun refreshHealthConnectStatus() {
+        viewModelScope.launch {
+            val status = healthConnectManager.getStatus()
+            interaction.update { it.copy(healthConnectStatus = status) }
+        }
+    }
+
+    fun onHealthConnectPermissionsResult(grantedPermissions: Set<String>) {
+        viewModelScope.launch {
+            val status = healthConnectManager.getStatus()
+            interaction.update { it.copy(healthConnectStatus = status) }
+            if (grantedPermissions.isNotEmpty() || status.hasAnyPermission) {
+                onSyncHealthConnect()
+            } else {
+                interaction.update {
+                    it.copy(
+                        feedback = SettingsFeedback(
+                            message = "No Health Connect permissions were granted.",
+                            isError = true
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun onSyncHealthConnect() {
+        if (interaction.value.isBusy) return
+        interaction.update { it.copy(isBusy = true, feedback = null) }
+
+        viewModelScope.launch {
+            val result = healthConnectManager.syncLast30Days()
+            val refreshedStatus = healthConnectManager.getStatus()
+            interaction.update { current ->
+                current.copy(
+                    healthConnectStatus = refreshedStatus,
+                    isBusy = false,
+                    feedback = result.fold(
+                        onSuccess = { summary ->
+                            val message = if (summary.totalItems == 0) {
+                                "Health Connect synced—no new weight, macro, or cycle records found in the last 30 days."
+                            } else {
+                                "Synced ${summary.weightDaysSynced} weigh-ins, ${summary.mealsSynced} meals, and ${summary.cycleEventsSynced} cycle updates."
+                            }
+                            SettingsFeedback(message)
+                        },
+                        onFailure = { error ->
+                            SettingsFeedback(
+                                message = error.message ?: "Health Connect sync failed.",
+                                isError = true
+                            )
+                        }
+                    )
+                )
+            }
+        }
+    }
 
     fun onThemeModeSelected(mode: ThemeMode) {
         viewModelScope.launch {

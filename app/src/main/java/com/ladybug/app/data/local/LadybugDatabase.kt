@@ -13,7 +13,7 @@ import com.ladybug.app.data.local.entity.MealEntryEntity
 
 @Database(
     entities = [DailyLogEntity::class, MealEntryEntity::class, CyclePhaseEventEntity::class],
-    version = 3,
+    version = 5,
     exportSchema = false
 )
 abstract class LadybugDatabase : RoomDatabase() {
@@ -61,6 +61,23 @@ abstract class LadybugDatabase : RoomDatabase() {
                     SELECT `epochDay`, `activePhaseName`, CAST(strftime('%s','now') AS INTEGER) * 1000
                     FROM `daily_logs`
                     """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `meal_entries` ADD COLUMN `externalId` TEXT")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_meal_entries_externalId` ON `meal_entries` (`externalId`)"
+                )
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `cycle_phase_events` ADD COLUMN `source` TEXT NOT NULL DEFAULT 'DEFAULT'"
                 )
             }
         }

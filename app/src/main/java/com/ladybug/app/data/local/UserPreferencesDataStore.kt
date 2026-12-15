@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.ladybug.app.domain.model.ActivityLevel
@@ -46,6 +47,7 @@ class UserPreferencesDataStore @Inject constructor(
         val WEIGHT_CHART_RANGE = stringPreferencesKey("weight_chart_range")
         val METRICS_WIDGET_ORDER = stringPreferencesKey("metrics_widget_order")
         val HIDDEN_METRICS_WIDGETS = stringPreferencesKey("hidden_metrics_widgets")
+        val LAST_HEALTH_CONNECT_SYNC_MILLIS = longPreferencesKey("last_hc_sync_millis")
     }
 
     val isOnboardingCompleted: Flow<Boolean> = context.dataStore.data.map { prefs ->
@@ -56,6 +58,10 @@ class UserPreferencesDataStore @Inject constructor(
         prefs[Keys.THEME_MODE]
             ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
             ?: ThemeMode.SYSTEM
+    }
+
+    val lastHealthConnectSyncMillis: Flow<Long?> = context.dataStore.data.map { prefs ->
+        prefs[Keys.LAST_HEALTH_CONNECT_SYNC_MILLIS]
     }
 
     val userProfile: Flow<UserProfile> = context.dataStore.data.map { prefs ->
@@ -117,6 +123,12 @@ class UserPreferencesDataStore @Inject constructor(
     suspend fun setThemeMode(mode: ThemeMode) {
         context.dataStore.edit { prefs ->
             prefs[Keys.THEME_MODE] = mode.name
+        }
+    }
+
+    suspend fun setLastHealthConnectSyncMillis(millis: Long) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.LAST_HEALTH_CONNECT_SYNC_MILLIS] = millis
         }
     }
 

@@ -35,6 +35,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ladybug.app.ui.cycle.CycleScreen
 import com.ladybug.app.ui.dashboard.DashboardScreen
@@ -62,6 +64,9 @@ fun LadybugApp(
             OnboardingRoute()
         }
         AppEntryState.Main -> {
+            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+                viewModel.onAppForegrounded()
+            }
             MainAppHost()
         }
     }

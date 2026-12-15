@@ -8,7 +8,7 @@ plugins {
 
 android {
     namespace = "com.ladybug.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.ladybug.app"
@@ -68,6 +68,7 @@ dependencies {
 
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.androidx.health.connect)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

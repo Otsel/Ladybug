@@ -6,6 +6,7 @@ import com.ladybug.app.data.local.dao.DailyLogDao
 import com.ladybug.app.data.local.dao.MealEntryDao
 import com.ladybug.app.data.local.entity.toDomain
 import com.ladybug.app.data.local.entity.toEntity
+import com.ladybug.app.domain.model.CycleEventSource
 import com.ladybug.app.domain.model.CyclePhase
 import com.ladybug.app.domain.model.CyclePhaseEvent
 import com.ladybug.app.domain.model.DailyLog
@@ -35,8 +36,10 @@ interface NutritionRepository {
     fun observeLogsSince(startDate: LocalDate): Flow<List<DailyLog>>
     fun observeCyclePhaseEvents(): Flow<List<CyclePhaseEvent>>
     fun observeLocalDataStats(): Flow<LocalDataStats>
+    fun observeLastHealthConnectSyncMillis(): Flow<Long?>
     suspend fun saveDailyLog(log: DailyLog)
     suspend fun saveMealEntry(meal: MealEntry)
+    suspend fun upsertSyncedMealEntries(meals: List<MealEntry>): Int
     suspend fun deleteMealEntry(meal: MealEntry)
     suspend fun logScaleWeight(date: LocalDate, weightKg: Double)
     suspend fun updateStartWeight(weightKg: Double)
@@ -44,12 +47,14 @@ interface NutritionRepository {
     suspend fun updateMetricsPreferences(preferences: MetricsPreferences)
     suspend fun setLutealMaintenanceEnabled(enabled: Boolean)
     suspend fun setThemeMode(mode: ThemeMode)
+    suspend fun setLastHealthConnectSyncMillis(millis: Long)
     suspend fun setCyclePhase(
         date: LocalDate,
         phase: CyclePhase,
         scope: PhaseEditScope = PhaseEditScope.FROM_THIS_DAY,
         changedAtMillis: Long = System.currentTimeMillis()
     )
+    suspend fun upsertSyncedCycleEvents(events: List<CyclePhaseEvent>): Int
     suspend fun clearCyclePhaseChange(date: LocalDate)
     suspend fun updateUserProfile(profile: UserProfile)
     suspend fun completeOnboarding(profile: UserProfile)
@@ -114,6 +119,9 @@ class LocalNutritionRepository @Inject constructor(
         )
     }
 
+    override fun observeLastHealthConnectSyncMillis(): Flow<Long?> =
+        userPreferences.lastHealthConnectSyncMillis
+
     override suspend fun saveDailyLog(log: DailyLog) {
         dailyLogDao.upsertLog(log.toEntity())
     }
@@ -121,6 +129,26 @@ class LocalNutritionRepository @Inject constructor(
     override suspend fun saveMealEntry(meal: MealEntry) {
         mealEntryDao.upsertMeal(meal.toEntity())
         recalculateDailyTotals(meal.date)
+    }
+
+    override suspend fun upsertSyncedMealEntries(meals: List<MealEntry>): Int {
+        if (meals.isEmpty()) return 0
+        val affectedDates = mutableSetOf<LocalDate>()
+        var syncedCount = 0
+        for (meal in meals) {
+            val externalId = meal.externalId
+            val existing = externalId?.let { mealEntryDao.getMealByExternalId(it) }
+            val entityToSave = if (existing != null) {
+                meal.copy(id = existing.id).toEntity()
+            } else {
+                meal.toEntity()
+            }
+            mealEntryDao.upsertMeal(entityToSave)
+            affectedDates.add(meal.date)
+            syncedCount++
+        }
+        affectedDates.forEach { date -> recalculateDailyTotals(date) }
+        return syncedCount
     }
 
     override suspend fun deleteMealEntry(meal: MealEntry) {
@@ -159,6 +187,10 @@ class LocalNutritionRepository @Inject constructor(
         userPreferences.setThemeMode(mode)
     }
 
+    override suspend fun setLastHealthConnectSyncMillis(millis: Long) {
+        userPreferences.setLastHealthConnectSyncMillis(millis)
+    }
+
     override suspend fun setCyclePhase(
         date: LocalDate,
         phase: CyclePhase,
@@ -174,7 +206,8 @@ class LocalNutritionRepository @Inject constructor(
             CyclePhaseEvent(
                 date = date,
                 phase = phase,
-                changedAtMillis = changedAtMillis
+                changedAtMillis = changedAtMillis,
+                source = CycleEventSource.MANUAL
             ).toEntity()
         )
 
@@ -187,13 +220,41 @@ class LocalNutritionRepository @Inject constructor(
                 CyclePhaseEvent(
                     date = nextDay,
                     phase = priorPhaseOnNextDay.phase,
-                    changedAtMillis = priorPhaseOnNextDay.changedAtMillis
+                    changedAtMillis = priorPhaseOnNextDay.changedAtMillis,
+                    source = priorPhaseOnNextDay.source
                 ).toEntity()
             )
         }
 
         syncDailyLogPhaseForDate(date, phase)
         syncTodayDailyLogWithTimeline()
+    }
+
+    override suspend fun upsertSyncedCycleEvents(events: List<CyclePhaseEvent>): Int {
+        if (events.isEmpty()) return 0
+        val sortedSynced = events.sortedBy { it.date }
+        val earliestSyncedEpoch = sortedSynced.first().date.toEpochDay()
+
+        // Remove stale DEFAULT onboarding seeds and superseded HEALTH_CONNECT events
+        // so the newly synced timeline carries cleanly through today.
+        cyclePhaseEventDao.deleteNonManualEventsFrom(earliestSyncedEpoch)
+
+        val remainingManualDates = cyclePhaseEventDao.getAllEvents()
+            .filter { it.source == CycleEventSource.MANUAL.name }
+            .map { LocalDate.ofEpochDay(it.epochDay) }
+            .toSet()
+
+        val eventsToUpsert = sortedSynced
+            .filterNot { it.date in remainingManualDates }
+            .map { it.copy(source = CycleEventSource.HEALTH_CONNECT) }
+
+        if (eventsToUpsert.isNotEmpty()) {
+            cyclePhaseEventDao.upsertEvents(eventsToUpsert.map { it.toEntity() })
+            eventsToUpsert.forEach { event -> syncDailyLogPhaseForDate(event.date, event.phase) }
+        }
+
+        syncTodayDailyLogWithTimeline()
+        return eventsToUpsert.size
     }
 
     override suspend fun clearCyclePhaseChange(date: LocalDate) {
@@ -217,7 +278,8 @@ class LocalNutritionRepository @Inject constructor(
                 CyclePhaseEvent(
                     date = today,
                     phase = existing.activePhase,
-                    changedAtMillis = System.currentTimeMillis()
+                    changedAtMillis = System.currentTimeMillis(),
+                    source = CycleEventSource.DEFAULT
                 ).toEntity()
             )
         }

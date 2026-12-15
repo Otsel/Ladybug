@@ -8,7 +8,10 @@ import java.time.LocalDate
 
 @Entity(
     tableName = "meal_entries",
-    indices = [Index(value = ["epochDay"])]
+    indices = [
+        Index(value = ["epochDay"]),
+        Index(value = ["externalId"])
+    ]
 )
 data class MealEntryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
@@ -17,7 +20,8 @@ data class MealEntryEntity(
     val proteinGrams: Int,
     val carbsGrams: Int,
     val fatGrams: Int,
-    val createdAtMillis: Long
+    val createdAtMillis: Long,
+    val externalId: String? = null
 )
 
 fun MealEntryEntity.toDomain(): MealEntry = MealEntry(
@@ -27,7 +31,8 @@ fun MealEntryEntity.toDomain(): MealEntry = MealEntry(
     proteinGrams = proteinGrams,
     carbsGrams = carbsGrams,
     fatGrams = fatGrams,
-    createdAtMillis = createdAtMillis
+    createdAtMillis = createdAtMillis,
+    externalId = externalId
 )
 
 fun MealEntry.toEntity(): MealEntryEntity = MealEntryEntity(
@@ -37,5 +42,6 @@ fun MealEntry.toEntity(): MealEntryEntity = MealEntryEntity(
     proteinGrams = proteinGrams,
     carbsGrams = carbsGrams,
     fatGrams = fatGrams,
-    createdAtMillis = createdAtMillis
+    createdAtMillis = createdAtMillis,
+    externalId = externalId
 )

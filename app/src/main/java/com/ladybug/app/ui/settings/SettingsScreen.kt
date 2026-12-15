@@ -12,6 +12,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,10 +35,13 @@ import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.HealthAndSafety
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -68,8 +73,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.health.connect.client.PermissionController
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ladybug.app.data.healthconnect.HealthConnectAvailability
+import com.ladybug.app.data.healthconnect.HealthConnectManager
+import com.ladybug.app.data.healthconnect.HealthConnectStatus
 import com.ladybug.app.domain.model.LadybugBackup
 import com.ladybug.app.domain.model.LocalDataStats
 import com.ladybug.app.domain.model.ThemeMode
@@ -78,6 +87,7 @@ import com.ladybug.app.ui.theme.LadybugTheme
 import kotlinx.coroutines.flow.collectLatest
 
 private const val GOOGLE_DRIVE_PACKAGE = "com.google.android.apps.docs"
+private const val HEALTH_CONNECT_PACKAGE = "com.google.android.apps.healthdata"
 
 @Composable
 fun SettingsScreen(
@@ -103,6 +113,16 @@ fun SettingsScreen(
         }
     }
 
+    val healthConnectPermissionLauncher = rememberLauncherForActivityResult(
+        contract = PermissionController.createRequestPermissionResultContract()
+    ) { granted ->
+        viewModel.onHealthConnectPermissionsResult(granted)
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.refreshHealthConnectStatus()
+    }
+
     LaunchedEffect(viewModel) {
         viewModel.effects.collectLatest { effect ->
             when (effect) {
@@ -120,6 +140,18 @@ fun SettingsScreen(
     SettingsContent(
         state = state,
         onThemeModeSelected = viewModel::onThemeModeSelected,
+        onRequestHealthConnectPermissions = {
+            healthConnectPermissionLauncher.launch(HealthConnectManager.REQUIRED_PERMISSIONS)
+        },
+        onSyncHealthConnect = viewModel::onSyncHealthConnect,
+        onInstallHealthConnect = {
+            val marketUri = Uri.parse(
+                "market://details?id=$HEALTH_CONNECT_PACKAGE&url=healthconnect%3A%2F%2Fonboarding"
+            )
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, marketUri))
+            }
+        },
         onToggleWeightUnit = viewModel::onToggleWeightUnit,
         onToggleLutealMaintenance = viewModel::onToggleLutealMaintenance,
         onExportToFile = { createDocumentLauncher.launch(viewModel.defaultBackupFileName()) },
@@ -166,6 +198,9 @@ private fun launchBackupShareIntent(
 private fun SettingsContent(
     state: SettingsUiState,
     onThemeModeSelected: (ThemeMode) -> Unit,
+    onRequestHealthConnectPermissions: () -> Unit,
+    onSyncHealthConnect: () -> Unit,
+    onInstallHealthConnect: () -> Unit,
     onToggleWeightUnit: (Boolean) -> Unit,
     onToggleLutealMaintenance: (Boolean) -> Unit,
     onExportToFile: () -> Unit,
@@ -210,6 +245,16 @@ private fun SettingsContent(
         AppearanceSettingsCard(
             selectedMode = state.themeMode,
             onModeSelected = onThemeModeSelected
+        )
+
+        // Health Connect Sync Card
+        HealthConnectSettingsCard(
+            status = state.healthConnectStatus,
+            lastSyncMillis = state.lastHealthConnectSyncMillis,
+            isBusy = state.isBusy,
+            onRequestPermissions = onRequestHealthConnectPermissions,
+            onSyncNow = onSyncHealthConnect,
+            onInstallUpdate = onInstallHealthConnect
         )
 
         // Data Backup, Share / Google Drive, & Import Card
@@ -753,6 +798,224 @@ private fun AppearanceSettingsCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HealthConnectSettingsCard(
+    status: HealthConnectStatus,
+    lastSyncMillis: Long?,
+    isBusy: Boolean,
+    onRequestPermissions: () -> Unit,
+    onSyncNow: () -> Unit,
+    onInstallUpdate: () -> Unit
+) {
+    val statusBadgeText = when {
+        status.availability == HealthConnectAvailability.UNAVAILABLE -> "Unavailable"
+        status.availability == HealthConnectAvailability.UPDATE_REQUIRED -> "Update Needed"
+        status.hasAllPermissions -> "Connected"
+        status.hasAnyPermission -> "Partial"
+        else -> "Not Connected"
+    }
+    val statusBadgeContainer = when {
+        status.hasAnyPermission && status.availability == HealthConnectAvailability.AVAILABLE ->
+            MaterialTheme.colorScheme.secondaryContainer
+        else -> MaterialTheme.colorScheme.primaryContainer
+    }
+    val statusBadgeColor = when {
+        status.hasAnyPermission && status.availability == HealthConnectAvailability.AVAILABLE ->
+            MaterialTheme.colorScheme.secondary
+        else -> MaterialTheme.colorScheme.primary
+    }
+
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.HealthAndSafety,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = "Health Connect",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = if (lastSyncMillis != null) {
+                                "Last synced ${formatPhaseTimestamp(lastSyncMillis)}"
+                            } else {
+                                "Sync weight, macros & cycle"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = statusBadgeContainer
+                ) {
+                    Text(
+                        text = statusBadgeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = statusBadgeColor,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            Text(
+                text = "Import weigh-ins, macros logged in apps like MyFitnessPal, and menstruation or ovulation logs from apps like Natural Cycles—all processed privately on your device.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            if (status.availability == HealthConnectAvailability.AVAILABLE) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    HealthPermissionBadge("Weight", status.hasWeightPermission)
+                    HealthPermissionBadge("Macros & Meals", status.hasNutritionPermission)
+                    HealthPermissionBadge("Cycle Data", status.hasCyclePermission)
+                }
+
+                if (status.hasAnyPermission) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = onSyncNow,
+                            enabled = !isBusy,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1.3f)
+                                .height(46.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Sync,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Sync Now", fontWeight = FontWeight.SemiBold)
+                        }
+                        FilledTonalButton(
+                            onClick = onRequestPermissions,
+                            enabled = !isBusy,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                        ) {
+                            Text("Permissions", maxLines = 1)
+                        }
+                    }
+                } else {
+                    Button(
+                        onClick = onRequestPermissions,
+                        enabled = !isBusy,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.HealthAndSafety,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Connect Health Connect", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            } else if (status.availability == HealthConnectAvailability.UPDATE_REQUIRED) {
+                FilledTonalButton(
+                    onClick = onInstallUpdate,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                ) {
+                    Text("Install / Update Health Connect")
+                }
+            } else {
+                Text(
+                    text = "Health Connect is not available on this device (requires Android 9+ with Health Connect support).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HealthPermissionBadge(label: String, granted: Boolean) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = if (granted) {
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+        } else {
+            MaterialTheme.colorScheme.background
+        },
+        border = BorderStroke(
+            1.dp,
+            if (granted) MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f)
+            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = if (granted) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                contentDescription = null,
+                tint = if (granted) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (granted) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (granted) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
 private fun formatStatsSummary(stats: LocalDataStats): String =
     "${stats.dailyLogCount} daily logs • ${stats.mealCount} meals • ${stats.cycleEventCount} phase logs"
 
@@ -769,10 +1032,17 @@ private fun SettingsScreenPreview() {
                         cycleEventCount = 4
                     ),
                     themeMode = ThemeMode.SYSTEM,
+                    healthConnectStatus = HealthConnectStatus(
+                        availability = HealthConnectAvailability.AVAILABLE,
+                        grantedPermissions = HealthConnectManager.REQUIRED_PERMISSIONS
+                    ),
                     useImperialWeight = true,
                     enableLutealMaintenance = true
                 ),
                 onThemeModeSelected = {},
+                onRequestHealthConnectPermissions = {},
+                onSyncHealthConnect = {},
+                onInstallHealthConnect = {},
                 onToggleWeightUnit = {},
                 onToggleLutealMaintenance = {},
                 onExportToFile = {},
@@ -803,10 +1073,17 @@ private fun SettingsScreenDarkPreview() {
                         cycleEventCount = 4
                     ),
                     themeMode = ThemeMode.DARK,
+                    healthConnectStatus = HealthConnectStatus(
+                        availability = HealthConnectAvailability.AVAILABLE,
+                        grantedPermissions = emptySet()
+                    ),
                     useImperialWeight = true,
                     enableLutealMaintenance = true
                 ),
                 onThemeModeSelected = {},
+                onRequestHealthConnectPermissions = {},
+                onSyncHealthConnect = {},
+                onInstallHealthConnect = {},
                 onToggleWeightUnit = {},
                 onToggleLutealMaintenance = {},
                 onExportToFile = {},

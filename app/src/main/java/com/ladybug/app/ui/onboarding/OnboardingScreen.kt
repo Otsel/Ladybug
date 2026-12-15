@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ladybug.app.R
+import com.ladybug.app.domain.model.ActivityLevel
 import com.ladybug.app.domain.model.CyclePhase
 import com.ladybug.app.domain.model.MacroTargets
 import com.ladybug.app.domain.model.WeightGoal
@@ -102,6 +103,8 @@ fun OnboardingRoute(
         onHeightCmChanged = viewModel::onHeightCmChanged,
         onWeightChanged = viewModel::onWeightChanged,
         onContinueFromMetrics = viewModel::onContinueFromMetrics,
+        onActivityLevelSelected = viewModel::onActivityLevelSelected,
+        onContinueFromActivity = viewModel::onContinueFromActivity,
         onGoalSelected = viewModel::onGoalSelected,
         onCalculateBudget = viewModel::onCalculateBudget,
         onBack = viewModel::onBack,
@@ -122,6 +125,8 @@ fun OnboardingScreen(
     onHeightCmChanged: (String) -> Unit,
     onWeightChanged: (String) -> Unit,
     onContinueFromMetrics: () -> Unit,
+    onActivityLevelSelected: (ActivityLevel) -> Unit,
+    onContinueFromActivity: () -> Unit,
     onGoalSelected: (WeightGoal) -> Unit,
     onCalculateBudget: () -> Unit,
     onBack: () -> Unit,
@@ -185,6 +190,11 @@ fun OnboardingScreen(
                         onWeightChanged = onWeightChanged,
                         onContinue = onContinueFromMetrics
                     )
+                    OnboardingStep.ACTIVITY -> ActivityLevelStep(
+                        selectedLevel = state.selectedActivityLevel,
+                        onLevelSelected = onActivityLevelSelected,
+                        onContinue = onContinueFromActivity
+                    )
                     OnboardingStep.GOALS -> GoalSelectionStep(
                         selectedGoal = state.selectedGoal,
                         onGoalSelected = onGoalSelected,
@@ -210,9 +220,10 @@ private fun OnboardingTopBar(
 ) {
     val progress = when (step) {
         OnboardingStep.WELCOME -> 0f
-        OnboardingStep.ABOUT -> 0.25f
-        OnboardingStep.METRICS -> 0.50f
-        OnboardingStep.GOALS -> 0.75f
+        OnboardingStep.ABOUT -> 0.20f
+        OnboardingStep.METRICS -> 0.40f
+        OnboardingStep.ACTIVITY -> 0.60f
+        OnboardingStep.GOALS -> 0.80f
         OnboardingStep.SUMMARY -> 1.0f
     }
 
@@ -633,6 +644,109 @@ private fun BodyMetricsStep(
                 focusManager.clearFocus()
                 onContinue()
             }
+        )
+    }
+}
+
+@Composable
+private fun ActivityLevelStep(
+    selectedLevel: ActivityLevel,
+    onLevelSelected: (ActivityLevel) -> Unit,
+    onContinue: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp, vertical = 12.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "How active are you?",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+
+            Text(
+                text = "Your typical weekly movement helps us estimate your daily energy expenditure accurately.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            ActivityLevel.entries.forEach { level ->
+                val selected = level == selectedLevel
+                Card(
+                    onClick = { onLevelSelected(level) },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (selected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        }
+                    ),
+                    border = BorderStroke(
+                        width = if (selected) 2.dp else 1.dp,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                        }
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (selected) {
+                                Icons.Outlined.CheckCircle
+                            } else {
+                                Icons.Outlined.RadioButtonUnchecked
+                            },
+                            contentDescription = null,
+                            tint = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = level.label,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = level.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        PrimaryOnboardingButton(
+            text = "Continue",
+            onClick = onContinue
         )
     }
 }
@@ -1072,6 +1186,8 @@ private fun OnboardingWelcomePreview() {
             onHeightCmChanged = {},
             onWeightChanged = {},
             onContinueFromMetrics = {},
+            onActivityLevelSelected = {},
+            onContinueFromActivity = {},
             onGoalSelected = {},
             onCalculateBudget = {},
             onBack = {},
@@ -1095,6 +1211,8 @@ private fun OnboardingAboutPreview() {
             onHeightCmChanged = {},
             onWeightChanged = {},
             onContinueFromMetrics = {},
+            onActivityLevelSelected = {},
+            onContinueFromActivity = {},
             onGoalSelected = {},
             onCalculateBudget = {},
             onBack = {},
@@ -1124,6 +1242,36 @@ private fun OnboardingMetricsPreview() {
             onHeightCmChanged = {},
             onWeightChanged = {},
             onContinueFromMetrics = {},
+            onActivityLevelSelected = {},
+            onContinueFromActivity = {},
+            onGoalSelected = {},
+            onCalculateBudget = {},
+            onBack = {},
+            onFinishOnboarding = {}
+        )
+    }
+}
+
+@Preview(name = "Activity Level", showSystemUi = true)
+@Composable
+private fun OnboardingActivityPreview() {
+    LadybugTheme {
+        OnboardingScreen(
+            state = OnboardingUiState(
+                currentStep = OnboardingStep.ACTIVITY,
+                selectedActivityLevel = ActivityLevel.MODERATELY_ACTIVE
+            ),
+            onGetStarted = {},
+            onContinueFromAbout = {},
+            onMeasurementSystemChanged = {},
+            onAgeChanged = {},
+            onHeightFeetChanged = {},
+            onHeightInchesChanged = {},
+            onHeightCmChanged = {},
+            onWeightChanged = {},
+            onContinueFromMetrics = {},
+            onActivityLevelSelected = {},
+            onContinueFromActivity = {},
             onGoalSelected = {},
             onCalculateBudget = {},
             onBack = {},
@@ -1150,6 +1298,8 @@ private fun OnboardingGoalsPreview() {
             onHeightCmChanged = {},
             onWeightChanged = {},
             onContinueFromMetrics = {},
+            onActivityLevelSelected = {},
+            onContinueFromActivity = {},
             onGoalSelected = {},
             onCalculateBudget = {},
             onBack = {},
@@ -1186,6 +1336,8 @@ private fun OnboardingSummaryPreview() {
             onHeightCmChanged = {},
             onWeightChanged = {},
             onContinueFromMetrics = {},
+            onActivityLevelSelected = {},
+            onContinueFromActivity = {},
             onGoalSelected = {},
             onCalculateBudget = {},
             onBack = {},

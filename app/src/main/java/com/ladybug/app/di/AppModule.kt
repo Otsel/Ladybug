@@ -30,7 +30,9 @@ object DatabaseModule {
         )
             .addMigrations(
                 LadybugDatabase.MIGRATION_1_2,
-                LadybugDatabase.MIGRATION_2_3
+                LadybugDatabase.MIGRATION_2_3,
+                LadybugDatabase.MIGRATION_3_4,
+                LadybugDatabase.MIGRATION_4_5
             )
             .build()
 

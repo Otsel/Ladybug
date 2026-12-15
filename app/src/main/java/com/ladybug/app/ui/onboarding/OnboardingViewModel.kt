@@ -3,6 +3,7 @@ package com.ladybug.app.ui.onboarding
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ladybug.app.data.repository.NutritionRepository
+import com.ladybug.app.domain.model.ActivityLevel
 import com.ladybug.app.domain.model.CyclePhase
 import com.ladybug.app.domain.model.WeightGoal
 import com.ladybug.app.domain.usecase.CalculateAdaptiveMacrosUseCase
@@ -106,13 +107,21 @@ class OnboardingViewModel @Inject constructor(
         _uiState.update { current ->
             if (current.isMetricsValid) {
                 current.copy(
-                    currentStep = OnboardingStep.GOALS,
+                    currentStep = OnboardingStep.ACTIVITY,
                     showMetricsValidationErrors = false
                 )
             } else {
                 current.copy(showMetricsValidationErrors = true)
             }
         }
+    }
+
+    fun onActivityLevelSelected(level: ActivityLevel) {
+        _uiState.update { it.copy(selectedActivityLevel = level) }
+    }
+
+    fun onContinueFromActivity() {
+        _uiState.update { it.copy(currentStep = OnboardingStep.GOALS) }
     }
 
     fun onGoalSelected(goal: WeightGoal) {
@@ -143,7 +152,8 @@ class OnboardingViewModel @Inject constructor(
                 OnboardingStep.WELCOME -> OnboardingStep.WELCOME
                 OnboardingStep.ABOUT -> OnboardingStep.WELCOME
                 OnboardingStep.METRICS -> OnboardingStep.ABOUT
-                OnboardingStep.GOALS -> OnboardingStep.METRICS
+                OnboardingStep.ACTIVITY -> OnboardingStep.METRICS
+                OnboardingStep.GOALS -> OnboardingStep.ACTIVITY
                 OnboardingStep.SUMMARY -> OnboardingStep.GOALS
             }
             current.copy(currentStep = previous)

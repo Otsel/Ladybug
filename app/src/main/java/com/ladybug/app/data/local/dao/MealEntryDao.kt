@@ -17,6 +17,9 @@ interface MealEntryDao {
     @Query("SELECT * FROM meal_entries ORDER BY epochDay ASC, createdAtMillis ASC")
     suspend fun getAllMeals(): List<MealEntryEntity>
 
+    @Query("SELECT * FROM meal_entries WHERE externalId = :externalId LIMIT 1")
+    suspend fun getMealByExternalId(externalId: String): MealEntryEntity?
+
     @Query("SELECT COUNT(*) FROM meal_entries")
     fun observeMealCount(): Flow<Int>
 
