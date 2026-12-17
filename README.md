@@ -48,7 +48,7 @@ A customizable, reorderable dashboard of widget cards (`MetricsScreen`):
 - **DI**: Hilt (`2.52`) with KSP
 - **Local Persistence**: Room (`2.6.1`, schema v5 with explicit migrations) + Jetpack DataStore Preferences (`1.1.1`)
 - **Health Integration**: AndroidX Health Connect (`1.1.0`)
-- **SDK Targets**: `compileSdk = 36`, `targetSdk = 35`, `minSdk = 26` (Android 8.0+), Java 17 bytecode target
+- **SDK Targets**: `compileSdk = 36`, `targetSdk = 36`, `minSdk = 26` (Android 8.0+), Java 17 bytecode target
 
 ## Project Structure
 
