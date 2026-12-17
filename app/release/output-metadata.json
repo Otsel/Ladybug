@@ -12,8 +12,8 @@
       "filters": [],
       "attributes": [],
       "versionCode": 1,
-      "versionName": "0.1.1",
-      "outputFile": "Ladybug-0.1.1.apk"
+      "versionName": "0.2.0",
+      "outputFile": "Ladybug-0.2.0.apk"
     }
   ],
   "elementType": "File",
@@ -22,14 +22,14 @@
       "minApi": 28,
       "maxApi": 30,
       "baselineProfiles": [
-        "baselineProfiles/1/Ladybug-0.1.1.dm"
+        "baselineProfiles/1/Ladybug-0.2.0.dm"
       ]
     },
     {
       "minApi": 31,
       "maxApi": 2147483647,
       "baselineProfiles": [
-        "baselineProfiles/0/Ladybug-0.1.1.dm"
+        "baselineProfiles/0/Ladybug-0.2.0.dm"
       ]
     }
   ],

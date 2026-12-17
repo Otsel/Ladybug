@@ -63,7 +63,7 @@ Ladybug/
         ├── main/
         │   ├── AndroidManifest.xml              # Permissions, FileProvider & HC rationale
         │   ├── res/                             # App icons, strings, themes, file_paths.xml
-        │   └── java/com/ladybug/app/
+        │   └── java/com/ellellsee/ladybug/
         │       ├── LadybugApplication.kt
         │       ├── MainActivity.kt
         │       ├── PermissionsRationaleActivity.kt
@@ -76,7 +76,8 @@ Ladybug/
         │       │   └── usecase/                 # BuildCycleMonthCalendarUseCase,
         │       │                                # CalculateAdaptiveMacrosUseCase,
         │       │                                # CalculateCycleTrendUseCase,
-        │       │                                # CalculateMetricsOverviewUseCase
+        │       │                                # CalculateMetricsOverviewUseCase,
+        │       │                                # PredictCyclePhasesUseCase
         │       ├── data/
         │       │   ├── backup/                  # LadybugBackupSerializer (JSON import/export)
         │       │   ├── healthconnect/           # HealthConnectManager, HealthConnectMappers
@@ -90,10 +91,10 @@ Ladybug/
         │           ├── onboarding/              # 6-step first-time user onboarding
         │           ├── dashboard/               # Today screen, weigh-in, meal log, phase guide
         │           ├── metrics/                 # Customizable 7-day & trend widget cards
-        │           ├── cycle/                   # Monthly connected phase calendar
+        │           ├── cycle/                   # Monthly connected phase calendar & forecast
         │           ├── profile/                 # Editable user metrics & goal screen
         │           └── settings/                # Theme, Health Connect, backup/restore, reset
-        └── test/java/com/ladybug/app/
+        └── test/java/com/ellellsee/ladybug/
             ├── data/
             │   ├── backup/LadybugBackupSerializerTest.kt
             │   └── healthconnect/HealthConnectCycleMapperTest.kt
