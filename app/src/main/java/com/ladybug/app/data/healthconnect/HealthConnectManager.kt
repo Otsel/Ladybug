@@ -13,7 +13,6 @@ import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import com.ladybug.app.data.repository.NutritionRepository
-import com.ladybug.app.domain.model.MealEntry
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -166,25 +165,36 @@ class HealthConnectManager @Inject constructor(
         // 2. Sync meals & macros (e.g., MyFitnessPal, Cronometer, Lose It!)
         if (status.hasNutritionPermission) {
             val nutritionRecords = readAllRecords(client, NutritionRecord::class, timeRange)
-            val mappedMeals = nutritionRecords.mapNotNull { record ->
+            val samples = nutritionRecords.mapNotNull { record ->
                 val protein = record.protein?.inGrams?.roundToInt()?.coerceAtLeast(0) ?: 0
                 val carbs = record.totalCarbohydrate?.inGrams?.roundToInt()?.coerceAtLeast(0) ?: 0
                 val fat = record.totalFat?.inGrams?.roundToInt()?.coerceAtLeast(0) ?: 0
                 if (protein == 0 && carbs == 0 && fat == 0) {
                     return@mapNotNull null
                 }
-                val date = record.startTime.atZone(zoneId).toLocalDate()
-                MealEntry(
+                val date = record.startZoneOffset
+                    ?.let { offset -> record.startTime.atOffset(offset).toLocalDate() }
+                    ?: record.startTime.atZone(zoneId).toLocalDate()
+                HealthConnectNutritionSample(
+                    recordId = record.metadata.id,
+                    dataOriginPackage = record.metadata.dataOrigin.packageName,
                     date = date,
-                    name = mapHealthConnectMealName(record.name, record.mealType),
+                    startTimeMillis = record.startTime.toEpochMilli(),
+                    endTimeMillis = record.endTime.toEpochMilli(),
+                    lastModifiedMillis = record.metadata.lastModifiedTime.toEpochMilli(),
+                    mealType = record.mealType,
+                    rawName = record.name,
                     proteinGrams = protein,
                     carbsGrams = carbs,
-                    fatGrams = fat,
-                    createdAtMillis = record.startTime.toEpochMilli(),
-                    externalId = "hc:${record.metadata.id}"
+                    fatGrams = fat
                 )
             }
-            mealsSynced = repository.upsertSyncedMealEntries(mappedMeals)
+            val mappedMeals = HealthConnectNutritionMapper.deduplicateToMealEntries(samples)
+            val syncWindowStartDate = thirtyDaysAgo.atZone(zoneId).toLocalDate()
+            mealsSynced = repository.upsertSyncedMealEntries(
+                meals = mappedMeals,
+                syncedFromDate = syncWindowStartDate
+            )
         }
 
         // 3. Sync cycle data (periods, daily flow, ovulation tests, and BBT from apps like Natural Cycles)

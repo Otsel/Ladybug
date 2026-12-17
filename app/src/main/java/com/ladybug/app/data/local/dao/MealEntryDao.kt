@@ -20,6 +20,9 @@ interface MealEntryDao {
     @Query("SELECT * FROM meal_entries WHERE externalId = :externalId LIMIT 1")
     suspend fun getMealByExternalId(externalId: String): MealEntryEntity?
 
+    @Query("SELECT * FROM meal_entries WHERE externalId LIKE 'hc:%' AND epochDay >= :minEpochDay")
+    suspend fun getHealthConnectMealsSince(minEpochDay: Long): List<MealEntryEntity>
+
     @Query("SELECT COUNT(*) FROM meal_entries")
     fun observeMealCount(): Flow<Int>
 
@@ -31,6 +34,9 @@ interface MealEntryDao {
 
     @Query("DELETE FROM meal_entries WHERE id = :id")
     suspend fun deleteMealById(id: Long)
+
+    @Query("DELETE FROM meal_entries WHERE id IN (:ids)")
+    suspend fun deleteMealsByIds(ids: List<Long>)
 
     @Query("DELETE FROM meal_entries")
     suspend fun deleteAllMeals()

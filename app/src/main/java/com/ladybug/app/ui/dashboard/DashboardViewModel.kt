@@ -129,6 +129,7 @@ class DashboardViewModel @Inject constructor(
         _mealEditor.value = MealEditorState(
             editingMealId = meal.id,
             existingCreatedAtMillis = meal.createdAtMillis,
+            existingExternalId = meal.externalId,
             nameInput = meal.name,
             proteinInput = meal.proteinGrams.toString(),
             carbsInput = meal.carbsGrams.toString(),
@@ -174,7 +175,8 @@ class DashboardViewModel @Inject constructor(
             proteinGrams = editor.proteinGrams,
             carbsGrams = editor.carbsGrams,
             fatGrams = editor.fatGrams,
-            createdAtMillis = editor.existingCreatedAtMillis ?: System.currentTimeMillis()
+            createdAtMillis = editor.existingCreatedAtMillis ?: System.currentTimeMillis(),
+            externalId = editor.existingExternalId
         )
         _mealEditor.value = null
 

@@ -39,7 +39,10 @@ interface NutritionRepository {
     fun observeLastHealthConnectSyncMillis(): Flow<Long?>
     suspend fun saveDailyLog(log: DailyLog)
     suspend fun saveMealEntry(meal: MealEntry)
-    suspend fun upsertSyncedMealEntries(meals: List<MealEntry>): Int
+    suspend fun upsertSyncedMealEntries(
+        meals: List<MealEntry>,
+        syncedFromDate: LocalDate? = null
+    ): Int
     suspend fun deleteMealEntry(meal: MealEntry)
     suspend fun logScaleWeight(date: LocalDate, weightKg: Double)
     suspend fun updateStartWeight(weightKg: Double)
@@ -131,14 +134,34 @@ class LocalNutritionRepository @Inject constructor(
         recalculateDailyTotals(meal.date)
     }
 
-    override suspend fun upsertSyncedMealEntries(meals: List<MealEntry>): Int {
-        if (meals.isEmpty()) return 0
+    override suspend fun upsertSyncedMealEntries(
+        meals: List<MealEntry>,
+        syncedFromDate: LocalDate?
+    ): Int {
         val affectedDates = mutableSetOf<LocalDate>()
+
+        val incomingExternalIds = meals.mapNotNull { it.externalId }.toSet()
+        val pruneStartDate = syncedFromDate ?: meals.minOfOrNull { it.date }
+        if (pruneStartDate != null) {
+            val existingSynced = mealEntryDao.getHealthConnectMealsSince(pruneStartDate.toEpochDay())
+            val staleMeals = existingSynced.filter { entity ->
+                val extId = entity.externalId
+                extId != null && extId !in incomingExternalIds
+            }
+            if (staleMeals.isNotEmpty()) {
+                mealEntryDao.deleteMealsByIds(staleMeals.map { it.id })
+                staleMeals.forEach { affectedDates.add(LocalDate.ofEpochDay(it.epochDay)) }
+            }
+        }
+
         var syncedCount = 0
         for (meal in meals) {
             val externalId = meal.externalId
             val existing = externalId?.let { mealEntryDao.getMealByExternalId(it) }
             val entityToSave = if (existing != null) {
+                if (existing.epochDay != meal.date.toEpochDay()) {
+                    affectedDates.add(LocalDate.ofEpochDay(existing.epochDay))
+                }
                 meal.copy(id = existing.id).toEntity()
             } else {
                 meal.toEntity()
@@ -147,6 +170,7 @@ class LocalNutritionRepository @Inject constructor(
             affectedDates.add(meal.date)
             syncedCount++
         }
+
         affectedDates.forEach { date -> recalculateDailyTotals(date) }
         return syncedCount
     }

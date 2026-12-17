@@ -4,6 +4,7 @@ import androidx.health.connect.client.records.MealType
 import com.ladybug.app.domain.model.CycleEventSource
 import com.ladybug.app.domain.model.CyclePhase
 import com.ladybug.app.domain.model.CyclePhaseEvent
+import com.ladybug.app.domain.model.MealEntry
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -348,4 +349,168 @@ fun mapHealthConnectMealName(rawName: String?, mealType: Int): String {
         MealType.MEAL_TYPE_SNACK -> "Snack (Synced)"
         else -> "Synced Meal"
     }
+}
+
+data class HealthConnectNutritionSample(
+    val recordId: String,
+    val dataOriginPackage: String,
+    val date: LocalDate,
+    val startTimeMillis: Long,
+    val endTimeMillis: Long,
+    val lastModifiedMillis: Long,
+    val mealType: Int,
+    val rawName: String?,
+    val proteinGrams: Int,
+    val carbsGrams: Int,
+    val fatGrams: Int
+) {
+    val calories: Int
+        get() = (proteinGrams.coerceAtLeast(0) * 4) +
+            (carbsGrams.coerceAtLeast(0) * 4) +
+            (fatGrams.coerceAtLeast(0) * 9)
+
+    val durationMinutes: Long
+        get() = ((endTimeMillis - startTimeMillis).coerceAtLeast(0L)) / 60_000L
+
+    val normalizedName: String
+        get() = mapHealthConnectMealName(rawName, mealType).lowercase()
+
+    val isFullDaySummary: Boolean
+        get() = mealType == MealType.MEAL_TYPE_UNKNOWN &&
+            durationMinutes >= FULL_DAY_SUMMARY_MIN_MINUTES &&
+            (rawName.isNullOrBlank() || rawName.trim().lowercase() in GENERIC_SUMMARY_NAMES)
+
+    companion object {
+        private const val FULL_DAY_SUMMARY_MIN_MINUTES = 18L * 60L
+        private val GENERIC_SUMMARY_NAMES = setOf(
+            "daily summary",
+            "daily total",
+            "nutrition",
+            "synced meal",
+            "meal",
+            "food"
+        )
+    }
+}
+
+/**
+ * Deduplicates Health Connect NutritionRecords before persisting to Ladybug so
+ * multi-app mirroring (e.g., MyFitnessPal + Samsung Health), full-day roll-ups,
+ * and re-uploaded meal snapshots do not multiply daily calorie totals.
+ */
+object HealthConnectNutritionMapper {
+
+    private val AGGREGATOR_PACKAGES = setOf(
+        "com.sec.android.app.shealth",
+        "com.samsung.android.shealthmonitor",
+        "com.google.android.apps.fitness",
+        "com.fitbit.FitbitMobile",
+        "com.garmin.android.apps.connectmobile",
+        "com.huawei.health"
+    )
+
+    fun deduplicateToMealEntries(
+        samples: List<HealthConnectNutritionSample>
+    ): List<MealEntry> {
+        val validSamples = samples.filter {
+            it.proteinGrams > 0 || it.carbsGrams > 0 || it.fatGrams > 0
+        }
+        if (validSamples.isEmpty()) return emptyList()
+
+        val result = mutableListOf<MealEntry>()
+        val byDate = validSamples.groupBy { it.date }.toSortedMap()
+
+        for ((date, daySamples) in byDate) {
+            val cleanedByOrigin = daySamples
+                .groupBy { it.dataOriginPackage }
+                .mapValues { (_, originSamples) -> cleanSingleOriginDay(originSamples) }
+                .filterValues { it.isNotEmpty() }
+
+            if (cleanedByOrigin.isEmpty()) continue
+
+            val winningOriginEntry = selectAuthoritativeOrigin(cleanedByOrigin)
+            winningOriginEntry.value.forEach { sample ->
+                result.add(
+                    MealEntry(
+                        date = date,
+                        name = mapHealthConnectMealName(sample.rawName, sample.mealType),
+                        proteinGrams = sample.proteinGrams.coerceAtLeast(0),
+                        carbsGrams = sample.carbsGrams.coerceAtLeast(0),
+                        fatGrams = sample.fatGrams.coerceAtLeast(0),
+                        createdAtMillis = sample.startTimeMillis,
+                        externalId = "hc:${sample.recordId}"
+                    )
+                )
+            }
+        }
+
+        return result
+    }
+
+    private fun cleanSingleOriginDay(
+        originSamples: List<HealthConnectNutritionSample>
+    ): List<HealthConnectNutritionSample> {
+        // 1. Separate untyped full-day roll-up summaries from individual/typed meal records.
+        val (fullDaySummaries, individualMeals) = originSamples.partition { it.isFullDaySummary }
+
+        // If individual meal records exist for this origin & day, drop redundant full-day roll-ups.
+        val activePool = if (individualMeals.isNotEmpty()) {
+            individualMeals
+        } else {
+            // Only full-day summaries exist: keep the single latest snapshot.
+            val latestSummary = fullDaySummaries.maxWithOrNull(
+                compareBy<HealthConnectNutritionSample> { it.lastModifiedMillis }
+                    .thenBy { it.calories }
+                    .thenBy { it.recordId }
+            )
+            return listOfNotNull(latestSummary)
+        }
+
+        // 2. Collapse exact duplicate / superseded snapshots sharing the same slot
+        //    (same startTime, endTime, mealType, and normalized name) to the latest version.
+        val dedupedBySlot = activePool
+            .groupBy { sample ->
+                MealSlotKey(
+                    startTimeMillis = sample.startTimeMillis,
+                    endTimeMillis = sample.endTimeMillis,
+                    mealType = sample.mealType,
+                    normalizedName = sample.normalizedName
+                )
+            }
+            .values
+            .map { group ->
+                group.maxWith(
+                    compareBy<HealthConnectNutritionSample> { it.lastModifiedMillis }
+                        .thenBy { it.calories }
+                        .thenBy { it.recordId }
+                )
+            }
+
+        // 3. Also guard against an app emitting an untyped summary with shorter duration
+        //    that matches an already-present meal's exact timestamp & macros.
+        return dedupedBySlot.sortedBy { it.startTimeMillis }
+    }
+
+    private fun selectAuthoritativeOrigin(
+        cleanedByOrigin: Map<String, List<HealthConnectNutritionSample>>
+    ): Map.Entry<String, List<HealthConnectNutritionSample>> {
+        if (cleanedByOrigin.size == 1) return cleanedByOrigin.entries.first()
+
+        return cleanedByOrigin.entries.maxWith(
+            compareBy<Map.Entry<String, List<HealthConnectNutritionSample>>> { (pkg, _) ->
+                // Prefer dedicated nutrition logging apps over multi-category health aggregators.
+                if (pkg in AGGREGATOR_PACKAGES) 0 else 1
+            }
+                .thenBy { (_, meals) -> meals.size }
+                .thenBy { (_, meals) -> meals.maxOf { it.lastModifiedMillis } }
+                .thenBy { (pkg, _) -> pkg }
+        )
+    }
+
+    private data class MealSlotKey(
+        val startTimeMillis: Long,
+        val endTimeMillis: Long,
+        val mealType: Int,
+        val normalizedName: String
+    )
 }

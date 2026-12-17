@@ -37,6 +37,7 @@ data class DailyWeighInDialogState(
 data class MealEditorState(
     val editingMealId: Long? = null,
     val existingCreatedAtMillis: Long? = null,
+    val existingExternalId: String? = null,
     val nameInput: String = "",
     val proteinInput: String = "",
     val carbsInput: String = "",
